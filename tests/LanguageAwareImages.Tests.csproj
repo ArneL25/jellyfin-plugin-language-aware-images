@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <Import Project="../JellyfinVersions.props" />
+
+  <ItemGroup>
+    <ProjectReference Include="../Jellyfin.Plugin.LanguageAwareImages.csproj" />
+    <!-- The host normally supplies these assemblies. Require the exact test versions. -->
+    <PackageReference Include="Jellyfin.Controller" Version="[$(JellyfinPackageVersion)]" />
+    <PackageReference Include="Jellyfin.Model" Version="[$(JellyfinPackageVersion)]" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

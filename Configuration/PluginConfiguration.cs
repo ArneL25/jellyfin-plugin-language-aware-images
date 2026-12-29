@@ -109,9 +109,6 @@ public class PluginConfiguration : BasePluginConfiguration
     // and pulls the wrong still. TMDB's "episode_groups" API exists but is
     // community-edited and frequently mismatched with reality.
     //
-    // Smart mode (always on inside the provider): we only inject a title-
-    // matched still when the local episode title at (S,E) differs from
-    // TMDB's title at the same (S,E). For in-sync shows we return nothing
-    // and the built-in provider's full image set is preserved.
-    public bool MatchEpisodeImagesByTitle { get; set; } = true;
+    // Opt-in: loading every regular season can be expensive on large libraries.
+    public bool MatchEpisodeImagesByTitle { get; set; } = false;
 }

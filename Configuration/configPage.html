@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>Language-Aware Images</title>
+    <title>Language-Aware Images (ArneL25)</title>
 </head>
 <body>
 <div id="LanguageAwareImagesConfigPage"
@@ -12,7 +12,7 @@
         <div class="content-primary">
             <form id="LanguageAwareImagesConfigForm">
                 <div class="verticalSection">
-                    <h2 class="sectionTitle">Language-Aware Images</h2>
+                    <h2 class="sectionTitle">Language-Aware Images (ArneL25)</h2>
                     <p>Replaces the built-in TMDB image provider. Uses each library's metadata
                        language by default and sorts images by <code>vote_count</code> within
                        each language bucket, the same way TMDB's own UI ranks them.</p>
@@ -34,8 +34,8 @@
 
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="FallbackLanguage">Fallback language (ISO 639-1)</label>
-                        <input is="emby-input" type="text" id="FallbackLanguage" required />
-                        <div class="fieldDescription">Used when no preferred-language image exists. Comma-separated, e.g. <code>en</code> or <code>en,fr</code>.</div>
+                        <input is="emby-input" type="text" id="FallbackLanguage" />
+                        <div class="fieldDescription">Used when no preferred-language image exists. Leave blank to disable fallback, or enter e.g. <code>en,fr</code>.</div>
                     </div>
 
                     <div class="checkboxContainer checkboxContainer-withDescription">
@@ -170,14 +170,11 @@
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label>
                             <input is="emby-checkbox" type="checkbox" id="MatchEpisodeImagesByTitle" />
-                            <span>Match TMDB episode images by title (recommended)</span>
+                            <span>Match TMDB episode images by title (optional)</span>
                         </label>
                         <div class="fieldDescription checkboxFieldDescription">
-                            For shows with alternative orderings (Bluey, Star Trek, Doctor Who Classic etc.)
-                            where your library order doesn't match TMDB's. Smart mode: only intervenes when
-                            the TMDB title at (S, E) differs from your local title. In-sync shows still
-                            get the built-in provider's full image set. Costs one TMDB API call per season
-                            per show on first encounter, cached afterwards.
+                            Off by default. Matches by title regardless of episode order. Loads the show
+                            and each regular season, caching titles in memory until restart.
                         </div>
                     </div>
                 </div>
@@ -240,9 +237,9 @@
 
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="TmdbApiKey">TMDB API key (optional)</label>
-                        <input is="emby-input" type="text" id="TmdbApiKey" />
+                        <input is="emby-input" type="password" id="TmdbApiKey" autocomplete="off" />
                         <div class="fieldDescription">
-                            Leave empty to use Jellyfin's bundled key. Bring your own to avoid sharing rate limits.
+                            Leave empty to use Jellyfin's bundled key. Masking hides the key on screen. It is not encrypted in plugin settings.
                         </div>
                     </div>
                 </div>
@@ -258,7 +255,7 @@
 
     <script type="text/javascript">
         (function () {
-            var pluginId = "08d643db-becc-42e6-aef9-6c677036ddd5";
+            var pluginId = "a7ee4092-c3d0-40e8-8b8f-e88b00ad6490";
 
             function syncTextlessPrefer(allowSelector, preferSelector) {
                 var allow = document.querySelector(allowSelector);
@@ -272,7 +269,7 @@
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         document.querySelector('#PreferredLanguageOverride').value = config.PreferredLanguageOverride || '';
-                        document.querySelector('#FallbackLanguage').value = config.FallbackLanguage || 'en';
+                        document.querySelector('#FallbackLanguage').value = config.FallbackLanguage ?? 'en';
                         document.querySelector('#IncludeOriginalLanguage').checked = !!config.IncludeOriginalLanguage;
                         document.querySelector('#OriginalLanguageLast').checked = config.OriginalLanguageLast !== false;
                         document.querySelector('#OnlyOriginalLanguageForPosters').checked = !!config.OnlyOriginalLanguageForPosters;
@@ -288,7 +285,7 @@
                         syncTextlessPrefer('#IncludeNoLanguageForLogos', '#PreferNoLanguageForLogos');
                         document.querySelector('#MinimumVoteCount').value = (config.MinimumVoteCount != null ? config.MinimumVoteCount : 0);
                         document.querySelector('#SortByVotes').checked = config.SortByVotes !== false;
-                        document.querySelector('#MatchEpisodeImagesByTitle').checked = config.MatchEpisodeImagesByTitle !== false;
+                        document.querySelector('#MatchEpisodeImagesByTitle').checked = config.MatchEpisodeImagesByTitle === true;
                         document.querySelector('#PosterImageSize').value = config.PosterImageSize || 'original';
                         document.querySelector('#BackdropImageSize').value = config.BackdropImageSize || 'original';
                         document.querySelector('#LogoImageSize').value = config.LogoImageSize || 'original';

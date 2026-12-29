@@ -13,6 +13,8 @@
     <PluginVersion>1.1.0</PluginVersion>
   </PropertyGroup>
 
+  <Import Project="JellyfinVersions.props" />
+
   <!--
     One assembly per Jellyfin server line. The source compiles unchanged against
     both package sets, so there are no #if branches; only the referenced
@@ -26,13 +28,11 @@
       1.0.0.1 -> targetAbi 12.0.0.0  -> filtered out below 12, chosen on 12+
   -->
   <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0'">
-    <JellyfinPackageVersion>10.10.7</JellyfinPackageVersion>
     <PluginRevision>0</PluginRevision>
     <PluginTargetAbi>10.10.0.0</PluginTargetAbi>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <JellyfinPackageVersion>12.0.0</JellyfinPackageVersion>
     <PluginRevision>1</PluginRevision>
     <PluginTargetAbi>12.0.0.0</PluginTargetAbi>
   </PropertyGroup>
@@ -53,6 +53,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="LanguageAwareImages.Tests" />
+    <Compile Remove="tests/**/*.cs" />
     <EmbeddedResource Include="Configuration\configPage.html" />
   </ItemGroup>
 

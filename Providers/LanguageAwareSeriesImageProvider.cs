@@ -40,11 +40,12 @@ public class LanguageAwareSeriesImageProvider : LanguageAwareImageProviderBase, 
             preferred.Count > 0 ? preferred[0] : (GetFallbackLanguages().FirstOrDefault() ?? string.Empty));
 
         var client = GetClient();
+        var endpoint = $"tv/{tmdbId}";
 
         var originalLanguage = string.Empty;
         if (NeedsOriginalLanguage())
         {
-            var show = await client.GetTvShowAsync(tmdbId, TvShowMethods.Undefined, cancellationToken: cancellationToken)
+            var show = await client.GetAsync<TvShow>(endpoint, cancellationToken)
                 .ConfigureAwait(false);
             originalLanguage = NormaliseLanguage(show?.OriginalLanguage);
         }
@@ -55,8 +56,8 @@ public class LanguageAwareSeriesImageProvider : LanguageAwareImageProviderBase, 
             originalLanguage,
             async (include, ct) =>
             {
-                var images = await client.GetTvShowImagesAsync(
-                    tmdbId, language: apiLanguage, includeImageLanguage: include, cancellationToken: ct)
+                var images = await client.GetAsync<TMDbLib.Objects.General.Images>(
+                    $"{endpoint}/images", ct, apiLanguage, include)
                     .ConfigureAwait(false);
                 return new MultiImages(images?.Posters, images?.Backdrops, images?.Logos);
             },

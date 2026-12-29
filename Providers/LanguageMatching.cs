@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using TMDbLib.Objects.General;
 
 namespace Jellyfin.Plugin.LanguageAwareImages.Providers;
@@ -14,6 +15,14 @@ public static class LanguageMatching
     // Lowercase + trim, region preserved. "pt-BR" -> "pt-br", "EN" -> "en".
     public static string Normalise(string? lang)
         => string.IsNullOrWhiteSpace(lang) ? string.Empty : lang.Trim().ToLowerInvariant();
+
+    // Validate at use time so existing saved settings are never rewritten.
+    internal static string ValidCode(string? value)
+    {
+        var code = Normalise(value);
+        return Regex.IsMatch(code, @"\A[a-z]{2,3}(-[a-z]{4})?(-([a-z]{2}|[0-9]{3}))?\z")
+            ? code : string.Empty;
+    }
 
     public static bool IsRegional(string code) => code.IndexOf('-') > 0;
 
@@ -36,17 +45,21 @@ public static class LanguageMatching
     public static List<string> ParseList(string? raw)
     {
         var result = new List<string>();
-        if (string.IsNullOrWhiteSpace(raw))
+        if (string.IsNullOrWhiteSpace(raw) || raw.Length > 512)
         {
             return result;
         }
 
         foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var n = Normalise(part);
+            var n = ValidCode(part);
             if (n.Length > 0 && !result.Contains(n))
             {
                 result.Add(n);
+                if (result.Count == 16)
+                {
+                    break;
+                }
             }
         }
 
@@ -57,7 +70,7 @@ public static class LanguageMatching
     public static List<string> ExpandLibraryLanguage(string? libLang)
     {
         var result = new List<string>();
-        var n = Normalise(libLang);
+        var n = ValidCode(libLang);
         if (n.Length == 0)
         {
             return result;
@@ -104,7 +117,7 @@ public static class LanguageMatching
 
         if (includeOriginal && !originalLast)
         {
-            Add(Normalise(originalLanguage));
+            Add(ValidCode(originalLanguage));
         }
 
         foreach (var f in fallback)
@@ -114,7 +127,7 @@ public static class LanguageMatching
 
         if (includeOriginal && originalLast)
         {
-            Add(Normalise(originalLanguage));
+            Add(ValidCode(originalLanguage));
         }
 
         return buckets;

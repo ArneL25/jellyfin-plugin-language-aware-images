@@ -4,7 +4,7 @@ using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Providers;
 using Microsoft.Extensions.Logging;
-using MovieMethods = TMDbLib.Objects.Movies.MovieMethods;
+using TmdbMovie = TMDbLib.Objects.Movies.Movie;
 
 namespace Jellyfin.Plugin.LanguageAwareImages.Providers;
 
@@ -40,11 +40,12 @@ public class LanguageAwareMovieImageProvider : LanguageAwareImageProviderBase, I
             preferred.Count > 0 ? preferred[0] : (GetFallbackLanguages().FirstOrDefault() ?? string.Empty));
 
         var client = GetClient();
+        var endpoint = $"movie/{tmdbId}";
 
         var originalLanguage = string.Empty;
         if (NeedsOriginalLanguage())
         {
-            var movie = await client.GetMovieAsync(tmdbId, MovieMethods.Undefined, cancellationToken)
+            var movie = await client.GetAsync<TmdbMovie>(endpoint, cancellationToken)
                 .ConfigureAwait(false);
             originalLanguage = NormaliseLanguage(movie?.OriginalLanguage);
         }
@@ -55,8 +56,8 @@ public class LanguageAwareMovieImageProvider : LanguageAwareImageProviderBase, I
             originalLanguage,
             async (include, ct) =>
             {
-                var images = await client.GetMovieImagesAsync(
-                    tmdbId, language: apiLanguage, includeImageLanguage: include, cancellationToken: ct)
+                var images = await client.GetAsync<TMDbLib.Objects.General.Images>(
+                    $"{endpoint}/images", ct, apiLanguage, include)
                     .ConfigureAwait(false);
                 return new MultiImages(images?.Posters, images?.Backdrops, images?.Logos);
             },

@@ -6,7 +6,7 @@ using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Providers;
 using Microsoft.Extensions.Logging;
-using TvShowMethods = TMDbLib.Objects.TvShows.TvShowMethods;
+using TMDbLib.Objects.TvShows;
 
 namespace Jellyfin.Plugin.LanguageAwareImages.Providers;
 
@@ -22,7 +22,7 @@ namespace Jellyfin.Plugin.LanguageAwareImages.Providers;
 // would have returned, just with a proper language tag so our entry ranks
 // at the top of the image picker.
 //
-// One TMDB call per (show, language) covers all seasons; cached for the
+// One show call plus one per regular season and language; cached for the
 // process lifetime.
 public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase, IRemoteImageProvider
 {
@@ -44,6 +44,7 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
 
     public async Task<IEnumerable<RemoteImageInfo>> GetImages(BaseItem item, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!Config.MatchEpisodeImagesByTitle)
         {
             return Array.Empty<RemoteImageInfo>();
@@ -80,22 +81,18 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
         var candidates = BuildTitleCandidates(episode.Name, localNormalised);
 
         string? stillPath = null;
-        string? matchedTitle = null;
         foreach (var candidate in candidates)
         {
             if (data.TitleToStill.TryGetValue(candidate, out var found))
             {
                 stillPath = found;
-                matchedTitle = candidate;
                 break;
             }
         }
 
         if (stillPath is null)
         {
-            Logger.LogDebug(
-                "LanguageAwareImages Episode: no title match for '{Title}' (tried {Count} candidates) in show {ShowId} ({Lang})",
-                episode.Name, candidates.Count, showId, apiLanguage);
+            Logger.LogDebug("LanguageAwareImages: no episode title match.");
             return Array.Empty<RemoteImageInfo>();
         }
 
@@ -111,15 +108,7 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
             ? libraryTag
             : (GetFallbackLanguages().FirstOrDefault());
 
-        Logger.LogInformation(
-            "LanguageAwareImages Episode: title match '{Title}' (matched candidate '{Candidate}') at S{S}E{E} (show {ShowId}, lang {Lang}) -> {Path}",
-            episode.Name,
-            matchedTitle,
-            episode.ParentIndexNumber,
-            episode.IndexNumber,
-            showId,
-            imageLanguage ?? "<null>",
-            stillPath);
+        Logger.LogDebug("LanguageAwareImages: episode title matched.");
 
         return new[]
         {
@@ -143,25 +132,22 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
         }
 
         var client = GetClient();
-        var show = await client.GetTvShowAsync(
-            showId, TvShowMethods.Undefined, language: language, cancellationToken: cancellationToken)
+        var show = await client.GetAsync<TvShow>($"tv/{showId}", cancellationToken, language)
             .ConfigureAwait(false);
 
         var titleToStill = new Dictionary<string, string>(StringComparer.Ordinal);
 
         if (show?.Seasons is null)
         {
-            var empty = new ShowEpisodeData(titleToStill);
-            ShowCache[cacheKey] = empty;
-            return empty;
+            return new ShowEpisodeData(titleToStill);
         }
 
         // One API call per season (S0/specials excluded, they rarely have
         // alt-order issues and would just inflate the call count).
         foreach (var seasonInfo in show.Seasons.Where(s => s.SeasonNumber > 0))
         {
-            var season = await client.GetTvSeasonAsync(
-                showId, seasonInfo.SeasonNumber, language: language, cancellationToken: cancellationToken)
+            var season = await client.GetAsync<TvSeason>(
+                $"tv/{showId}/season/{seasonInfo.SeasonNumber}", cancellationToken, language)
                 .ConfigureAwait(false);
 
             if (season?.Episodes is null)
@@ -171,7 +157,9 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
 
             foreach (var ep in season.Episodes)
             {
-                if (string.IsNullOrWhiteSpace(ep.Name) || string.IsNullOrWhiteSpace(ep.StillPath))
+                cancellationToken.ThrowIfCancellationRequested();
+                if (string.IsNullOrWhiteSpace(ep.Name) || string.IsNullOrWhiteSpace(ep.StillPath)
+                    || !IsImageUrl(BuildStillUrl(ep.StillPath)))
                 {
                     continue;
                 }
@@ -185,12 +173,13 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
             }
         }
 
-        Logger.LogDebug(
-            "LanguageAwareImages Episode: built data for show {ShowId} ({Lang}): {TitleCount} titles",
-            showId, language, titleToStill.Count);
-
+        cancellationToken.ThrowIfCancellationRequested();
         var data = new ShowEpisodeData(titleToStill);
-        ShowCache[cacheKey] = data;
+        if (!client.Incomplete)
+        {
+            ShowCache[cacheKey] = data;
+        }
+
         return data;
     }
 
