@@ -7,6 +7,23 @@
     "owner": "ArneL25",
     "category": "Metadata",
     "imageUrl": "",
-    "versions": []
+    "versions": [
+      {
+        "version": "1.2.0.1",
+        "targetAbi": "12.0.0.0",
+        "changelog": "Bilingual settings, private connection test and language order preview.",
+        "checksum": "4154c3b8825dd4988d07d03d60a3f890",
+        "sourceUrl": "https://github.com/ArneL25/jellyfin-plugin-language-aware-images/releases/download/v1.2.0/language-aware-images_1.2.0.1.zip",
+        "timestamp": "2026-12-30T13:52:48Z"
+      },
+      {
+        "version": "1.2.0.0",
+        "targetAbi": "10.10.0.0",
+        "changelog": "Bilingual settings, private connection test and language order preview.",
+        "checksum": "774b8dc44b8a7efed1c4eefbecda2d8f",
+        "sourceUrl": "https://github.com/ArneL25/jellyfin-plugin-language-aware-images/releases/download/v1.2.0/language-aware-images_1.2.0.0.zip",
+        "timestamp": "2026-12-30T13:52:48Z"
+      }
+    ]
   }
 ]
