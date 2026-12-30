@@ -55,16 +55,23 @@ jobs:
           dotnet-version: '8.0.428'
           global-json-file: global.json
 
+      - name: Verify pinned SDKs and check language preview
+        run: |
+          set -euo pipefail
+          [[ "$(dotnet --version)" == "10.0.405" ]]
+          dotnet --list-sdks | grep -F '8.0.428 ['
+          node tests/preview.mjs
+
       # Keep compatibility assets separate from the baseline used for both ZIPs.
       - name: Test Jellyfin 12.4.0 compatibility
         run: |
-          dotnet test tests/LanguageAwareImages.Tests.csproj -c Release -p:RestoreLockedMode=true -f net10.0 \
+          dotnet test tests/LanguageAwareImages.Tests.csproj -c Release -p:RestoreLockedMode=true -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904 -f net10.0 \
             -p:Jellyfin12Version=12.4.0 --artifacts-path "$RUNNER_TEMP/compat" \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Test both baseline targets
         run: |
-          dotnet test tests/LanguageAwareImages.Tests.csproj -c Release -p:RestoreLockedMode=true \
+          dotnet test tests/LanguageAwareImages.Tests.csproj -c Release -p:RestoreLockedMode=true -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904 \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Package both server lines
@@ -91,15 +98,26 @@ jobs:
               meta.json > "$RUNNER_TEMP/$tfm/meta.json"
 
             archive="$RUNNER_TEMP/packages/language-aware-images_${version}.zip"
-            (cd "$RUNNER_TEMP/$tfm" && zip -MM "$archive" Jellyfin.Plugin.LanguageAwareImages.dll TMDbLib.dll meta.json)
-            md5sum "$archive"
+            zip -j -MM "$archive" "$RUNNER_TEMP/$tfm/Jellyfin.Plugin.LanguageAwareImages.dll" \
+              "$RUNNER_TEMP/$tfm/TMDbLib.dll" "$RUNNER_TEMP/$tfm/meta.json" \
+              LICENSE LICENSE.TMDbLib.txt NOTICE.txt
+            unzip -tq "$archive"
           done
+          cd "$RUNNER_TEMP/packages"
+          sha256sum language-aware-images_*.zip > SHA256SUMS
+          # Jellyfin's manifest uses MD5. Never update the catalog from CI.
+          md5sum language-aware-images_*.zip
+
+      - name: Check archive contents, credits, checksums and manifest
+        run: python3 tools/catalog.py "$RUNNER_TEMP/packages"
 
       - name: Upload packages for this run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plugin-zips
-          path: ${{ runner.temp }}/packages/*.zip
+          path: |
+            ${{ runner.temp }}/packages/*.zip
+            ${{ runner.temp }}/packages/SHA256SUMS
           if-no-files-found: error
 
   publish:
@@ -128,11 +146,16 @@ jobs:
         run: |
           set -euo pipefail
           repo=ArneL25/jellyfin-plugin-language-aware-images
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]
+          [[ "$(gh api "repos/$repo/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
           # Recheck the public tag after environment approval, including annotated tags.
           git ls-remote --exit-code "https://github.com/$repo.git" \
             "refs/tags/$RELEASE_TAG" "refs/tags/$RELEASE_TAG^{}" | cut -f1 | grep -Fx "$GITHUB_SHA"
-          base="packages/language-aware-images_${RELEASE_TAG#v}"
+          cd packages
+          base="language-aware-images_${RELEASE_TAG#v}"
+          # Compare the exact two release assets without trusting paths from the artifact.
+          sha256sum "$base.0.zip" "$base.1.zip" | cmp - SHA256SUMS
           gh release create "$RELEASE_TAG" --repo "$repo" --verify-tag \
             --title "Language-Aware Images (ArneL25) $RELEASE_TAG" \
-            --notes "Language-Aware Images (ArneL25) built from $GITHUB_SHA." \
-            "$base.0.zip" "$base.1.zip"
+            --notes "English and Dutch settings, language priorities, private activity counters and a manual connection test. Bring your own TMDB API key. Verify both ZIPs with SHA256SUMS. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. [Release notes](https://github.com/$repo/blob/$GITHUB_SHA/docs/RELEASE.md) · [Source and build instructions](https://github.com/$repo/tree/$GITHUB_SHA)" \
+            "$base.0.zip" "$base.1.zip" SHA256SUMS

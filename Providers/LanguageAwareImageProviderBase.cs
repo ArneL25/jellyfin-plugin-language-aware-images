@@ -11,11 +11,6 @@ namespace Jellyfin.Plugin.LanguageAwareImages.Providers;
 
 public abstract class LanguageAwareImageProviderBase : IHasOrder
 {
-    // Public, well-known key that ships in Jellyfin's own source
-    // (MediaBrowser.Providers/Plugins/Tmdb/TmdbUtils.cs). Used as a fallback
-    // when the user hasn't provided their own.
-    protected const string DefaultJellyfinTmdbKey = "4219e299c89411838049ab0dab19ebd5";
-
     private const string TmdbImageHost = "https://image.tmdb.org/t/p/";
 
     protected static bool IsImageUrl(string? url) =>
@@ -62,8 +57,11 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
     protected virtual Configuration.PluginConfiguration Config =>
         Plugin.Instance!.Configuration;
 
-    private protected TmdbRequests GetClient() =>
-        new(Transport, string.IsNullOrWhiteSpace(Config.TmdbApiKey) ? DefaultJellyfinTmdbKey : Config.TmdbApiKey, Logger);
+    private protected TmdbRequests? GetClient()
+    {
+        var credential = Config.Credential;
+        return credential is null ? null : new TmdbRequests(Transport, credential, () => Config.Credential, Logger);
+    }
 
     // Ordered preferred-language cascade for an item:
     // 1. If PreferredLanguageOverride is set, parse it as a comma list.
@@ -312,6 +310,12 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
         if (!IsImageUrl(url))
         {
             throw new HttpRequestException("Invalid TMDB image destination.");
+        }
+
+        // Jellyfin can ask for a previously selected URL after the key was removed.
+        if (Config.Credential is null)
+        {
+            return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
         }
 
         try

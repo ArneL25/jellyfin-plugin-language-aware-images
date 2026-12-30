@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using Jellyfin.Plugin.LanguageAwareImages.Configuration;
 using Jellyfin.Plugin.LanguageAwareImages.Providers;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -41,7 +42,11 @@ public class NetworkTests
         return Task.FromResult(response);
     }
 
-    private static TmdbRequests Api(HttpClient http) => new(http, "fixture", NullLogger.Instance);
+    private static TmdbRequests Api(HttpClient http, ILogger? logger = null)
+    {
+        var credential = new TmdbCredential("private-marker");
+        return new TmdbRequests(http, credential, () => credential, logger ?? NullLogger.Instance);
+    }
 
     [Theory]
     [InlineData(200, 1)]
@@ -58,8 +63,14 @@ public class NetworkTests
     {
         var handler = new Stub((_, _) => Reply(status, 0));
         using var http = new HttpClient(handler);
-        var result = await Api(http).GetAsync<Images>("movie/42/images", CancellationToken.None);
+        var log = new CaptureLog();
+        var result = await Api(http, log).GetAsync<Images>("movie/42/images", CancellationToken.None);
         Assert.Equal(attempts, handler.Paths.Count);
+        Assert.All(log.Messages, message =>
+        {
+            Assert.DoesNotContain("private-marker", message);
+            Assert.DoesNotContain("api_key", message);
+        });
         if (status == 200)
         {
             Assert.Equal("/a.jpg", Assert.Single(result!.Posters!).FilePath);
@@ -222,7 +233,7 @@ public class NetworkTests
         var handler = new Stub((_, _) => throw new HttpRequestException("private-marker"));
         using var http = new HttpClient(handler);
         var log = new CaptureLog();
-        var api = new TmdbRequests(http, "private-marker", log);
+        var api = Api(http, log);
         Assert.Null(await api.GetAsync<Images>("movie/42/images", CancellationToken.None));
         Assert.Single(log.Messages);
         Assert.DoesNotContain("private-marker", log.Messages[0]);

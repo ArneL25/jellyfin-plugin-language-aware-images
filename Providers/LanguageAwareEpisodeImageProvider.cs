@@ -1,5 +1,6 @@
-using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Text;
+using Jellyfin.Plugin.LanguageAwareImages.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Providers;
@@ -22,14 +23,12 @@ namespace Jellyfin.Plugin.LanguageAwareImages.Providers;
 // would have returned, just with a proper language tag so our entry ranks
 // at the top of the image picker.
 //
-// One show call plus one per regular season and language; cached for the
-// process lifetime.
+// One show call plus one per regular season and language. Only complete
+// lookups are eligible for the bounded in-memory cache.
 public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase, IRemoteImageProvider
 {
-    private record ShowEpisodeData(
-        Dictionary<string, string> TitleToStill);
-
-    private static readonly ConcurrentDictionary<string, ShowEpisodeData> ShowCache = new();
+    // Weak ownership lets old caches expire without retaining removed credentials.
+    private static readonly ConditionalWeakTable<TmdbCredential, EpisodeTitleCache> ShowCaches = new();
 
     public LanguageAwareEpisodeImageProvider(
         IHttpClientFactory httpClientFactory,
@@ -45,7 +44,7 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
     public async Task<IEnumerable<RemoteImageInfo>> GetImages(BaseItem item, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!Config.MatchEpisodeImagesByTitle)
+        if (!Config.MatchEpisodeImagesByTitle || GetClient() is not { } client)
         {
             return Array.Empty<RemoteImageInfo>();
         }
@@ -55,7 +54,7 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
             return Array.Empty<RemoteImageInfo>();
         }
 
-        var seriesTmdbIdRaw = episode.Series?.GetProviderId(MetadataProvider.Tmdb);
+        var seriesTmdbIdRaw = GetSeriesTmdbId(episode);
         if (!int.TryParse(seriesTmdbIdRaw, out var showId))
         {
             return Array.Empty<RemoteImageInfo>();
@@ -68,7 +67,17 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
             : preferredLanguage;
         var apiLanguage = LanguageMatching.ToTmdbLanguage(apiLanguageRaw);
 
-        var data = await GetOrBuildShowData(showId, apiLanguage, cancellationToken).ConfigureAwait(false);
+        if (!client.IsCurrent)
+        {
+            return Array.Empty<RemoteImageInfo>();
+        }
+
+        var data = await GetOrBuildShowData(client, showId, apiLanguage, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!client.IsCurrent)
+        {
+            return Array.Empty<RemoteImageInfo>();
+        }
 
         var localNormalised = NormaliseTitle(episode.Name);
 
@@ -83,7 +92,7 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
         string? stillPath = null;
         foreach (var candidate in candidates)
         {
-            if (data.TitleToStill.TryGetValue(candidate, out var found))
+            if (data.TryGetValue(candidate, out var found))
             {
                 stillPath = found;
                 break;
@@ -122,16 +131,18 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
         };
     }
 
-    private async Task<ShowEpisodeData> GetOrBuildShowData(
-        int showId, string language, CancellationToken cancellationToken)
+    internal virtual string? GetSeriesTmdbId(Episode episode) => episode.Series?.GetProviderId(MetadataProvider.Tmdb);
+
+    private async Task<IReadOnlyDictionary<string, string>> GetOrBuildShowData(
+        TmdbRequests client, int showId, string language, CancellationToken cancellationToken)
     {
+        var cache = ShowCaches.GetValue(client.Credential, static _ => new EpisodeTitleCache(TimeProvider.System));
         var cacheKey = $"{showId}-{language}";
-        if (ShowCache.TryGetValue(cacheKey, out var cached))
+        if (cache.Get(cacheKey) is { } cached)
         {
             return cached;
         }
 
-        var client = GetClient();
         var show = await client.GetAsync<TvShow>($"tv/{showId}", cancellationToken, language)
             .ConfigureAwait(false);
 
@@ -139,19 +150,21 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
 
         if (show?.Seasons is null)
         {
-            return new ShowEpisodeData(titleToStill);
+            return titleToStill;
         }
 
         // One API call per season (S0/specials excluded, they rarely have
         // alt-order issues and would just inflate the call count).
+        var complete = true;
         foreach (var seasonInfo in show.Seasons.Where(s => s.SeasonNumber > 0))
         {
             var season = await client.GetAsync<TvSeason>(
                 $"tv/{showId}/season/{seasonInfo.SeasonNumber}", cancellationToken, language)
                 .ConfigureAwait(false);
 
-            if (season?.Episodes is null)
+            if (season?.Episodes is not { Count: > 0 })
             {
+                complete = false;
                 continue;
             }
 
@@ -174,13 +187,12 @@ public class LanguageAwareEpisodeImageProvider : LanguageAwareImageProviderBase,
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var data = new ShowEpisodeData(titleToStill);
-        if (!client.Incomplete)
+        if (complete && client.IsCurrent && !client.Incomplete)
         {
-            ShowCache[cacheKey] = data;
+            cache.Store(cacheKey, titleToStill);
         }
 
-        return data;
+        return titleToStill;
     }
 
     // Builds an ordered list of normalised titles to try against the TMDB

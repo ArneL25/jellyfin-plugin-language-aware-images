@@ -29,6 +29,13 @@ public class LanguageAwareMovieImageProvider : LanguageAwareImageProviderBase, I
 
     public async Task<IEnumerable<RemoteImageInfo>> GetImages(BaseItem item, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var client = GetClient();
+        if (client is null)
+        {
+            return Array.Empty<RemoteImageInfo>();
+        }
+
         var tmdbIdRaw = item.GetProviderId(MetadataProvider.Tmdb);
         if (!int.TryParse(tmdbIdRaw, out var tmdbId))
         {
@@ -39,7 +46,6 @@ public class LanguageAwareMovieImageProvider : LanguageAwareImageProviderBase, I
         var apiLanguage = LanguageMatching.ToTmdbLanguage(
             preferred.Count > 0 ? preferred[0] : (GetFallbackLanguages().FirstOrDefault() ?? string.Empty));
 
-        var client = GetClient();
         var endpoint = $"movie/{tmdbId}";
 
         var originalLanguage = string.Empty;
@@ -50,7 +56,7 @@ public class LanguageAwareMovieImageProvider : LanguageAwareImageProviderBase, I
             originalLanguage = NormaliseLanguage(movie?.OriginalLanguage);
         }
 
-        return await FetchRankMapAsync(
+        var results = await FetchRankMapAsync(
             item,
             new[] { ImageType.Primary, ImageType.Backdrop, ImageType.Logo, ImageType.Thumb },
             originalLanguage,
@@ -62,5 +68,6 @@ public class LanguageAwareMovieImageProvider : LanguageAwareImageProviderBase, I
                 return new MultiImages(images?.Posters, images?.Backdrops, images?.Logos);
             },
             cancellationToken).ConfigureAwait(false);
+        return client.IsCurrent ? results : Array.Empty<RemoteImageInfo>();
     }
 }

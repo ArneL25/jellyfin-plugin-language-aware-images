@@ -1,0 +1,37 @@
+Language-Aware Images (ArneL25)
+
+Original plugin by superuser404notfound
+https://github.com/superuser404notfound/jellyfin-plugin-language-aware-images
+
+Modified by the ArneL25 fork on 2026-12-29. Changes include plugin identity,
+configuration, network handling, privacy, tests, builds and distribution.
+On 2026-12-30 the fork added Dutch settings, a manual connection test,
+private activity counters and artwork preference previews.
+The plugin is distributed under GNU GPL version 3. See LICENSE.
+The corresponding source, build scripts and dependency locks are available
+from the source link on the matching release at
+https://github.com/ArneL25/jellyfin-plugin-language-aware-images/releases
+
+TMDbLib.dll 3.0.0 is distributed under the MIT license.
+See LICENSE.TMDbLib.txt for the original copyright and permission notice.
+NuGet package authors: LordMike, Naliath, Jellyfin Contributors
+Package copyright: Michael Bisbjerg 2013-2023, Jellyfin Contributors 2023-2026
+https://github.com/jellyfin/TMDbLib/tree/7abd4c8e02ae3bba09c9f7a329b99c0f22978cb6
+
+This free, open-source plugin grants no sublicense to TMDB content or API
+access. Each user must use their own valid TMDB API key. Commercial API use
+requires separate permission from TMDB. If your API license ends, stop API
+use and comply with applicable deletion obligations. Removing the plugin
+or key does not remove TMDB images or metadata saved by Jellyfin.
+https://www.themoviedb.org/api-terms-of-use
+https://developer.themoviedb.org/docs/getting-started
+Without a key this plugin makes no TMDB requests. Other Jellyfin providers
+remain available. The key is masked in the UI but stored unencrypted and
+may be included in configuration backups.
+
+This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+https://www.themoviedb.org/
+The Primary short (blue) logo in Credits belongs to TMDB and is used for
+attribution under TMDB's terms. The GPL license for the plugin code does
+not grant a license to the logo. No trademark rights are granted.
+https://www.themoviedb.org/about/logos-attribution

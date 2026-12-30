@@ -6,8 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A Jellyfin metadata plugin (GPL-3.0) that replaces the built-in TMDB
 image provider with one that respects the library's language and matches
-episode stills by title instead of by (Season, Episode) position. Pulls images
-via `TMDbLib`.
+episode stills by title instead of by (Season, Episode) position. Uses TMDbLib models and an HTTPS transport for images.
 
 The project **multi-targets two Jellyfin server lines** from one source tree
 (see "Dual-target layout" below): `net8.0` against Jellyfin 10.10/10.11 and
@@ -17,8 +16,9 @@ package sets, so there are no `#if` branches and there must not be any.
 ## Build / develop
 
 `dotnet build` targets both frameworks. `./build.sh` builds net10.0 by
-default, or set `TFM=net8.0`. It requires jq and stages the two DLLs and
-derived meta.json in a fresh directory under out/. It never installs.
+default, or set `TFM=net8.0`. It requires jq and stages the two DLLs,
+derived meta.json, LICENSE, LICENSE.TMDbLib.txt and NOTICE.txt in a fresh
+directory under out/. It never installs.
 See [test and restore instructions](tests/README.md).
 
 Only two assemblies ship: `Jellyfin.Plugin.LanguageAwareImages.dll` and
@@ -58,6 +58,9 @@ rather than restating it, so it exists in one place only.
 CI builds and tests with read-only permissions. Release publication requires
 a manual dispatch on protected main with an existing matching tag. CI never
 commits manifest.json. The checked-in meta.json is a net8.0 template.
+Verify both ZIPs against the release's SHA256SUMS before calculating the
+Jellyfin MD5 checksums from the downloaded assets. See README.md for release
+prerequisites and credits.
 
 ## Architecture
 
@@ -99,7 +102,7 @@ ORDER BY rank, then vote_count DESC tiebreak within a bucket
 
 **Episode title-matching (`LanguageAwareEpisodeImageProvider`)** — opt-in, fetches the
 regular seasons per `(showId, language)`, caches a normalised
-`title → stillPath` map in a process-lifetime static `ConcurrentDictionary`,
+`title → stillPath` map in `EpisodeTitleCache` (24 hours, 64 show/language pairs per credential),
 and looks up the local episode's title against it. This decouples the image
 from the (S,E) slot so alternative orderings (Disney+/DVD/chronological) get
 the correct still. Always returns the title-matched still when found (not just
@@ -151,6 +154,9 @@ would drop them (this was the v0.8.0 bug behind issue #2's follow-up reports).
 - `Config` is a virtual accessor over `Plugin.Instance.Configuration`; all
   provider tuning reads from `PluginConfiguration` (mirrored 1:1 in the README
   config table and the embedded `Configuration/configPage.html`).
+- Keep JSON responses free of the XML credential. Update the bilingual strings table, editor validation and shared priorities.json cases alongside any behavior changes. See docs/REVIEW.md and docs/OPERATIONS.md.
+- All five providers require a configured TMDB API key before network or
+  cache access. Never put the key in logs, cache identifiers or defaults.
 - `TmdbRequests` uses TMDbLib models and deserialization with a shared,
   redirect-disabled HTTP client. Keep the retry policy in one place and
   never log query strings or exception details.

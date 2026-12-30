@@ -27,6 +27,13 @@ public class LanguageAwareSeasonImageProvider : LanguageAwareImageProviderBase, 
 
     public async Task<IEnumerable<RemoteImageInfo>> GetImages(BaseItem item, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var client = GetClient();
+        if (client is null)
+        {
+            return Array.Empty<RemoteImageInfo>();
+        }
+
         if (item is not Season season || season.IndexNumber is null)
         {
             return Array.Empty<RemoteImageInfo>();
@@ -42,7 +49,6 @@ public class LanguageAwareSeasonImageProvider : LanguageAwareImageProviderBase, 
         var apiLanguage = LanguageMatching.ToTmdbLanguage(
             preferred.Count > 0 ? preferred[0] : (GetFallbackLanguages().FirstOrDefault() ?? string.Empty));
 
-        var client = GetClient();
         var endpoint = $"tv/{seriesTmdbId}";
 
         var originalLanguage = string.Empty;
@@ -53,7 +59,7 @@ public class LanguageAwareSeasonImageProvider : LanguageAwareImageProviderBase, 
             originalLanguage = NormaliseLanguage(show?.OriginalLanguage);
         }
 
-        return await FetchRankMapAsync(
+        var results = await FetchRankMapAsync(
             item,
             new[] { ImageType.Primary },
             originalLanguage,
@@ -65,5 +71,6 @@ public class LanguageAwareSeasonImageProvider : LanguageAwareImageProviderBase, 
                 return new MultiImages(images?.Posters, null, null);
             },
             cancellationToken).ConfigureAwait(false);
+        return client.IsCurrent ? results : Array.Empty<RemoteImageInfo>();
     }
 }

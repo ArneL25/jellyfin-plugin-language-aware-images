@@ -1,8 +1,9 @@
 # Offline image selection tests
 
 Run from the repository root with the SDK pinned in `global.json` and both .NET 8 and 10
-runtimes. The first run restores NuGet packages. The tests use no TMDB
-credentials or live services. HTTP responses are simulated.
+runtimes. The first run restores NuGet packages. The tests use synthetic credentials and no live services. HTTP responses are simulated.
+Use only fictitious fixtures and simulated API responses for development and tests.
+Never collect real TMDB content for AI training, AI validation or datasets.
 
 ```bash
 # Isolated Jellyfin 12.4 compatibility build and tests (Bash)
@@ -23,7 +24,12 @@ dotnet test tests/LanguageAwareImages.Tests.csproj -c Release -p:RestoreLockedMo
   decimal. The worst-case fallback score of 2.94 must stay below 3.
 - `NetworkTests` and `ConfigurationTests` cover retry limits, cancellation,
   privacy, image destinations, language and size validation, and UI defaults.
-- Check the test count for each target (currently 64). These checks do not
+- `CredentialTests` checks missing keys, rotation during requests, episode cache
+  isolation, partial seasons, User-Agent and authentication failures with local HTTP fixtures.
+- `EpisodeTitleCacheTests` checks fixed expiry, idle cleanup, capacity and concurrent access.
+- `ActivityTests` simulates the authentication endpoint, overlapping tests, timeouts, rate limits and credential changes. `AdminTests` uses real ASP.NET Core MVC on a temporary loopback port with fixture authentication, Jellyfin’s administrator claim rule and in-memory XML. No external API is called.
+- Run `node tests/preview.mjs` from the root. This uses built-in Node modules. The same eight cases in priorities.json run against the embedded page and the C# provider in `PriorityTests`. `CatalogTests` uses real Jellyfin DTOs and models version selection.
+- Check the test count for each target (currently 100). These checks do not
   load the plugin into a server or exercise live TMDB, library refresh,
   provider precedence, or installation on ARM64.
 

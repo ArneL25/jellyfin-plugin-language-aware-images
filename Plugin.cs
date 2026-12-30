@@ -6,7 +6,7 @@ using MediaBrowser.Model.Serialization;
 
 namespace Jellyfin.Plugin.LanguageAwareImages;
 
-public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
+public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages, IHasPluginConfiguration
 {
     public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
         : base(applicationPaths, xmlSerializer)
@@ -15,6 +15,52 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     }
 
     public static Plugin? Instance { get; private set; }
+
+    BasePluginConfiguration IHasPluginConfiguration.Configuration => Configuration.ForDisplay();
+
+    private readonly object _gate = new();
+    private Guid _revision = Guid.NewGuid();
+
+    internal object AdminView()
+    {
+        lock (_gate)
+        {
+            return new { Revision = _revision, Settings = Configuration.ForDisplay(), Defaults = new PluginConfiguration(),
+                Status = Providers.ApiActivity.Shared.Read(Configuration.Credential) };
+        }
+    }
+
+    // Jellyfin's generic JSON endpoint must never clear the XML-only key.
+    public override void UpdateConfiguration(BasePluginConfiguration configuration)
+    {
+        lock (_gate)
+        {
+            if (configuration is not PluginConfiguration next || !SettingsUpdate.Valid(next))
+                throw new ArgumentException("Invalid image settings.");
+            next.KeepCredential(Configuration);
+            CommitSettings(next);
+        }
+    }
+
+    internal string? Apply(SettingsUpdate update)
+    {
+        lock (_gate)
+        {
+            if (update.Revision != _revision) return "changed";
+            if (!update.Prepare(Configuration)) return "invalidSettings";
+            try { CommitSettings(update.Settings!); }
+            catch (Exception) { return "saveError"; }
+            return null;
+        }
+    }
+
+    private void CommitSettings(PluginConfiguration next)
+    {
+        var previous = Configuration;
+        try { base.UpdateConfiguration(next); }
+        catch { Configuration = previous; throw; }
+        _revision = Guid.NewGuid();
+    }
 
     public override string Name => "Language-Aware Images (ArneL25)";
 

@@ -32,6 +32,13 @@ public class LanguageAwareBoxSetImageProvider : LanguageAwareImageProviderBase, 
 
     public async Task<IEnumerable<RemoteImageInfo>> GetImages(BaseItem item, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var client = GetClient();
+        if (client is null)
+        {
+            return Array.Empty<RemoteImageInfo>();
+        }
+
         var tmdbIdRaw = item.GetProviderId(MetadataProvider.Tmdb);
         if (!int.TryParse(tmdbIdRaw, out var tmdbId))
         {
@@ -42,7 +49,6 @@ public class LanguageAwareBoxSetImageProvider : LanguageAwareImageProviderBase, 
         var apiLanguage = LanguageMatching.ToTmdbLanguage(
             preferred.Count > 0 ? preferred[0] : (GetFallbackLanguages().FirstOrDefault() ?? string.Empty));
 
-        var client = GetClient();
         var endpoint = $"collection/{tmdbId}";
 
         // A collection has no original_language of its own on TMDB, so take the
@@ -61,7 +67,7 @@ public class LanguageAwareBoxSetImageProvider : LanguageAwareImageProviderBase, 
                 .FirstOrDefault() ?? string.Empty;
         }
 
-        return await FetchRankMapAsync(
+        var results = await FetchRankMapAsync(
             item,
             new[] { ImageType.Primary, ImageType.Backdrop, ImageType.Thumb },
             originalLanguage,
@@ -72,5 +78,6 @@ public class LanguageAwareBoxSetImageProvider : LanguageAwareImageProviderBase, 
                 return new MultiImages(collection?.Images?.Posters, collection?.Images?.Backdrops, null);
             },
             cancellationToken).ConfigureAwait(false);
+        return client.IsCurrent ? results : Array.Empty<RemoteImageInfo>();
     }
 }

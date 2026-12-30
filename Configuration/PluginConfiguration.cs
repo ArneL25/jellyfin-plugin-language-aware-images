@@ -2,6 +2,14 @@ using MediaBrowser.Model.Plugins;
 
 namespace Jellyfin.Plugin.LanguageAwareImages.Configuration;
 
+// A new identity on every assignment isolates in-flight lookups and cached data,
+// including when a key is removed and later configured again.
+internal sealed class TmdbCredential(string value)
+{
+    internal object Identity { get; } = new();
+    internal string Value { get; } = value;
+}
+
 public class PluginConfiguration : BasePluginConfiguration
 {
     // Comma-separated, ordered priority list of ISO 639-1 codes, regional
@@ -55,9 +63,9 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool OriginalLanguageLast { get; set; } = true;
 
     // Strict mode for posters (Primary image type): keep ONLY images in the
-    // title's original_language, drop preferred / fallback / textless entries.
+    // title’s original_language among labelled candidates. Neutral policy stays separate.
     // For purists who want the original artwork no matter what their library
-    // language is. Implies IncludeOriginalLanguage. Returns empty (so the
+    // language is. Fetches the original language. Returns empty (so the
     // built-in provider takes over) when original_language is unknown.
     // Backdrops and logos are unaffected, they keep the normal cascade.
     public bool OnlyOriginalLanguageForPosters { get; set; } = false;
@@ -78,11 +86,28 @@ public class PluginConfiguration : BasePluginConfiguration
     // by CommunityRating BEFORE VoteCount. We encode the bucket rank into the
     // integer part of CommunityRating either way; when this is true the rank is
     // the only signal we put there, so Jellyfin's VoteCount tiebreak orders
-    // within a bucket. When false we add vote_average/100 on top of the rank so
+    // within a bucket. When false we add capped vote_average/10 on top of the rank so
     // the within-bucket order is by rating.
     public bool SortByVotes { get; set; } = true;
 
-    public string TmdbApiKey { get; set; } = string.Empty;
+    private volatile TmdbCredential? _credential;
+    internal TmdbCredential? Credential => _credential;
+    internal void KeepCredential(PluginConfiguration current) => _credential = current.Credential;
+
+    internal PluginConfiguration ForDisplay()
+    {
+        var safe = (PluginConfiguration)MemberwiseClone();
+        safe._credential = null;
+        return safe;
+    }
+
+    // XML is local persistence. Never expose the credential in Jellyfin JSON.
+    [System.Text.Json.Serialization.JsonIgnore, System.Runtime.Serialization.IgnoreDataMember]
+    public string TmdbApiKey
+    {
+        get => _credential?.Value ?? string.Empty;
+        set => _credential = string.IsNullOrWhiteSpace(value) ? null : new TmdbCredential(value);
+    }
 
     // Image scaling per type. TMDB serves images at preset widths via
     // /t/p/{size}/{file_path}. Smaller sizes save bandwidth and disk space

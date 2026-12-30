@@ -10,7 +10,8 @@
 
     <!-- Single source of truth for the release version. The fourth component
          is NOT part of it: it is the server-line marker appended below. -->
-    <PluginVersion>1.1.0</PluginVersion>
+    <PluginVersion>1.2.0</PluginVersion>
+    <Version>$(PluginVersion)</Version>
   </PropertyGroup>
 
   <Import Project="JellyfinVersions.props" />

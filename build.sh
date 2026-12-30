@@ -25,11 +25,12 @@ PROPS="$(dotnet msbuild -getProperty:AssemblyVersion -getProperty:PluginTargetAb
 VERSION="$(jq -er .Properties.AssemblyVersion <<< "$PROPS")"
 ABI="$(jq -er .Properties.PluginTargetAbi <<< "$PROPS")"
 
-dotnet publish -c Release -f "$TFM" -o "$dest/publish"
+dotnet publish -c Release -f "$TFM" -p:RestoreLockedMode=true -o "$dest/publish"
 
 mkdir "$dest/package"
 cp "$dest/publish/Jellyfin.Plugin.LanguageAwareImages.dll" "$dest/package/"
 cp "$dest/publish/TMDbLib.dll" "$dest/package/"
+cp LICENSE LICENSE.TMDbLib.txt NOTICE.txt "$dest/package/"
 jq --arg v "$VERSION" --arg abi "$ABI" --arg fw "$TFM" \
    '.version = $v | .targetAbi = $abi | .framework = $fw' \
    meta.json > "$dest/package/meta.json"

@@ -13,14 +13,16 @@ internal sealed class LocalMovieProvider : LanguageAwareMovieImageProvider
     private readonly HttpClient? _transport;
     internal override HttpClient Transport => _transport ?? throw new InvalidOperationException("No HTTP fixture");
 
-    public LocalMovieProvider(HttpClient? transport = null)
+    public LocalMovieProvider(HttpClient? transport = null, PluginConfiguration? settings = null)
         : base(new NoHttp(), NullLogger<LanguageAwareMovieImageProvider>.Instance)
     {
         _transport = transport;
+        if (settings != null) Settings = settings;
     }
 
     public PluginConfiguration Settings { get; } = new()
     {
+        TmdbApiKey = "fixture",
         PreferredLanguageOverride = "en",
         FallbackLanguage = "nl"
     };
