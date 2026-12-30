@@ -1,72 +1,50 @@
-using MediaBrowser.Common.Net;
+using System.Text.RegularExpressions;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Providers;
 using Microsoft.Extensions.Logging;
-using TMDbLib.Client;
 using TMDbLib.Objects.General;
 
 namespace Jellyfin.Plugin.LanguageAwareImages.Providers;
 
 public abstract class LanguageAwareImageProviderBase : IHasOrder
 {
-    // Public, well-known key that ships in Jellyfin's own source
-    // (MediaBrowser.Providers/Plugins/Tmdb/TmdbUtils.cs). Used as a fallback
-    // when the user hasn't provided their own.
-    protected const string DefaultJellyfinTmdbKey = "4219e299c89411838049ab0dab19ebd5";
-
     private const string TmdbImageHost = "https://image.tmdb.org/t/p/";
 
-    // Builds the TMDB image URL for a given image type using the size
-    // configured by the user. Falls back to "original" if the type doesn't
-    // map (shouldn't happen for the four types we support).
-    protected static string BuildImageUrl(ImageType type, string? filePath)
-    {
-        if (string.IsNullOrEmpty(filePath))
-        {
-            return string.Empty;
-        }
+    protected static bool IsImageUrl(string? url) =>
+        url is { Length: <= 512 } && Regex.IsMatch(url,
+            @"\Ahttps://image[.]tmdb[.]org/t/p/(original|w(45|92|154|185|300|342|500|780|1280))/[A-Za-z0-9_-]+([.][A-Za-z0-9]+)?\z");
 
+    protected string BuildImageUrl(ImageType type, string? filePath)
+    {
         var size = type switch
         {
-            ImageType.Primary => Config.PosterImageSize,
-            ImageType.Backdrop or ImageType.Thumb => Config.BackdropImageSize,
-            ImageType.Logo => Config.LogoImageSize,
+            ImageType.Primary when Config.PosterImageSize is "w92" or "w154" or "w185" or "w342" or "w500" or "w780"
+                => Config.PosterImageSize,
+            ImageType.Backdrop or ImageType.Thumb when Config.BackdropImageSize is "w300" or "w780" or "w1280"
+                => Config.BackdropImageSize,
+            ImageType.Logo when Config.LogoImageSize is "w45" or "w92" or "w154" or "w185" or "w300" or "w500"
+                => Config.LogoImageSize,
             _ => "original"
         };
 
-        if (string.IsNullOrWhiteSpace(size))
-        {
-            size = "original";
-        }
-
         return TmdbImageHost + size + filePath;
     }
 
-    // For episode stills (Still type isn't in Jellyfin's ImageType enum at the
-    // poster/backdrop level, episode images use ImageType.Primary too, so we
-    // expose this separately).
-    protected static string BuildStillUrl(string filePath)
+    protected string BuildStillUrl(string filePath)
     {
-        var size = string.IsNullOrWhiteSpace(Config.StillImageSize) ? "original" : Config.StillImageSize;
-        return TmdbImageHost + size + filePath;
+        var size = Config.StillImageSize;
+        return TmdbImageHost + (size is "w92" or "w185" or "w300" ? size : "original") + filePath;
     }
 
-    protected readonly IHttpClientFactory HttpClientFactory;
     protected readonly ILogger Logger;
-
-    // One TMDbClient is cheap, but keeping it static enables the underlying
-    // HttpClient to pool connections across calls. Rebuild only if the user
-    // changes the API key in plugin config.
-    private static readonly object ClientLock = new();
-    private static TMDbClient? _sharedClient;
-    private static string? _sharedKey;
+    internal virtual HttpClient Transport => TmdbRequests.Shared;
 
     protected LanguageAwareImageProviderBase(IHttpClientFactory httpClientFactory, ILogger logger)
     {
-        HttpClientFactory = httpClientFactory;
+        // Keep the existing provider constructors. Jellyfin’s default client follows redirects.
         Logger = logger;
     }
 
@@ -76,31 +54,19 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
     // so this provider's results appear first.
     public int Order => -1;
 
-    protected static Configuration.PluginConfiguration Config =>
+    protected virtual Configuration.PluginConfiguration Config =>
         Plugin.Instance!.Configuration;
 
-    protected static TMDbClient GetClient()
+    private protected TmdbRequests? GetClient()
     {
-        var desiredKey = string.IsNullOrWhiteSpace(Config.TmdbApiKey)
-            ? DefaultJellyfinTmdbKey
-            : Config.TmdbApiKey;
-
-        lock (ClientLock)
-        {
-            if (_sharedClient is null || _sharedKey != desiredKey)
-            {
-                _sharedClient = new TMDbClient(desiredKey);
-                _sharedKey = desiredKey;
-            }
-
-            return _sharedClient;
-        }
+        var credential = Config.Credential;
+        return credential is null ? null : new TmdbRequests(Transport, credential, () => Config.Credential, Logger);
     }
 
     // Ordered preferred-language cascade for an item:
     // 1. If PreferredLanguageOverride is set, parse it as a comma list.
     // 2. Otherwise auto-expand the item's library language (pt-BR -> [pt-br, pt]).
-    protected static List<string> GetPreferredLanguages(BaseItem item)
+    protected List<string> GetPreferredLanguages(BaseItem item)
     {
         var overrideList = LanguageMatching.ParseList(Config.PreferredLanguageOverride);
         return overrideList.Count > 0
@@ -108,7 +74,7 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
             : LanguageMatching.ExpandLibraryLanguage(item.GetPreferredMetadataLanguage());
     }
 
-    protected static List<string> GetFallbackLanguages()
+    protected List<string> GetFallbackLanguages()
         => LanguageMatching.ParseList(Config.FallbackLanguage);
 
     // The library's metadata language, the ONLY tag Jellyfin's downstream filter
@@ -124,7 +90,7 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
 
     protected static string NormaliseLanguage(string? lang) => LanguageMatching.Normalise(lang);
 
-    protected static bool IsTextlessAllowedFor(ImageType type) => type switch
+    protected bool IsTextlessAllowedFor(ImageType type) => type switch
     {
         ImageType.Primary => Config.IncludeNoLanguageForPosters,
         ImageType.Backdrop => Config.IncludeNoLanguageForBackdrops,
@@ -133,7 +99,7 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
         _ => false
     };
 
-    protected static bool IsTextlessPreferredFor(ImageType type) => type switch
+    protected bool IsTextlessPreferredFor(ImageType type) => type switch
     {
         ImageType.Primary => Config.PreferNoLanguageForPosters,
         ImageType.Backdrop => Config.PreferNoLanguageForBackdrops,
@@ -141,7 +107,7 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
         _ => false
     };
 
-    protected static bool AnyTextlessAllowed() =>
+    protected bool AnyTextlessAllowed() =>
         Config.IncludeNoLanguageForPosters
         || Config.IncludeNoLanguageForBackdrops
         || Config.IncludeNoLanguageForLogos
@@ -149,7 +115,7 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
 
     // True if any feature requires us to fetch the title's original_language
     // from TMDB. OnlyOriginalLanguageForPosters implies it.
-    protected static bool NeedsOriginalLanguage() =>
+    protected bool NeedsOriginalLanguage() =>
         Config.IncludeOriginalLanguage || Config.OnlyOriginalLanguageForPosters;
 
     // Posters/backdrops/logos from one images call. Season calls leave
@@ -178,6 +144,7 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
         Func<string, CancellationToken, Task<MultiImages>> fetch,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var preferred = GetPreferredLanguages(item);
         var fallback = GetFallbackLanguages();
         var tag = GetLibraryLanguageTag(item);
@@ -192,7 +159,7 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
         {
             if (type == ImageType.Primary && Config.OnlyOriginalLanguageForPosters)
             {
-                var orig = LanguageMatching.Normalise(originalLanguage);
+                var orig = LanguageMatching.ValidCode(originalLanguage);
                 return string.IsNullOrEmpty(orig) ? new List<string>() : new List<string> { orig };
             }
 
@@ -244,6 +211,7 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
             calls.Add((rc, images));
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var result = new List<RemoteImageInfo>();
         foreach (var type in types)
         {
@@ -271,17 +239,16 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
 
             foreach (var r in ranked)
             {
-                result.Add(BuildRemoteImageInfo(type, r, tag, buckets.Count));
+                cancellationToken.ThrowIfCancellationRequested();
+                var image = BuildRemoteImageInfo(type, r, tag, buckets.Count);
+                if (IsImageUrl(image.Url))
+                {
+                    result.Add(image);
+                }
             }
         }
 
-        if (Logger.IsEnabled(LogLevel.Debug) && result.Count > 0)
-        {
-            Logger.LogDebug(
-                "LanguageAwareImages: {Count} images, top lang={Lang} url={Url}",
-                result.Count, result[0].Language ?? "null", result[0].Url);
-        }
-
+        Logger.LogDebug("LanguageAwareImages: {Count} image candidates.", result.Count);
         return result;
     }
 
@@ -337,8 +304,35 @@ public abstract class LanguageAwareImageProviderBase : IHasOrder
         };
     }
 
-    public Task<HttpResponseMessage> GetImageResponse(string url, CancellationToken cancellationToken)
+    public async Task<HttpResponseMessage> GetImageResponse(string url, CancellationToken cancellationToken)
     {
-        return HttpClientFactory.CreateClient(NamedClient.Default).GetAsync(url, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!IsImageUrl(url))
+        {
+            throw new HttpRequestException("Invalid TMDB image destination.");
+        }
+
+        // Jellyfin can ask for a previously selected URL after the key was removed.
+        if (Config.Credential is null)
+        {
+            return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+        }
+
+        try
+        {
+            var response = await Transport.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            if ((int)response.StatusCode is >= 300 and < 400)
+            {
+                response.Dispose();
+                throw new HttpRequestException("Image redirect rejected.");
+            }
+
+            return response;
+        }
+        catch (Exception)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new HttpRequestException("TMDB image download failed.");
+        }
     }
 }

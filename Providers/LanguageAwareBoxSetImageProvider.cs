@@ -32,6 +32,13 @@ public class LanguageAwareBoxSetImageProvider : LanguageAwareImageProviderBase, 
 
     public async Task<IEnumerable<RemoteImageInfo>> GetImages(BaseItem item, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var client = GetClient();
+        if (client is null)
+        {
+            return Array.Empty<RemoteImageInfo>();
+        }
+
         var tmdbIdRaw = item.GetProviderId(MetadataProvider.Tmdb);
         if (!int.TryParse(tmdbIdRaw, out var tmdbId))
         {
@@ -42,14 +49,14 @@ public class LanguageAwareBoxSetImageProvider : LanguageAwareImageProviderBase, 
         var apiLanguage = LanguageMatching.ToTmdbLanguage(
             preferred.Count > 0 ? preferred[0] : (GetFallbackLanguages().FirstOrDefault() ?? string.Empty));
 
-        var client = GetClient();
+        var endpoint = $"collection/{tmdbId}";
 
         // A collection has no original_language of its own on TMDB, so take the
         // most common one among its movies.
         var originalLanguage = string.Empty;
         if (NeedsOriginalLanguage())
         {
-            var collection = await client.GetCollectionAsync(tmdbId, CollectionMethods.Undefined, cancellationToken)
+            var collection = await client.GetAsync<Collection>(endpoint, cancellationToken)
                 .ConfigureAwait(false);
             originalLanguage = collection?.Parts?
                 .Select(p => NormaliseLanguage(p.OriginalLanguage))
@@ -60,19 +67,17 @@ public class LanguageAwareBoxSetImageProvider : LanguageAwareImageProviderBase, 
                 .FirstOrDefault() ?? string.Empty;
         }
 
-        return await FetchRankMapAsync(
+        var results = await FetchRankMapAsync(
             item,
             new[] { ImageType.Primary, ImageType.Backdrop, ImageType.Thumb },
             originalLanguage,
             async (include, ct) =>
             {
-                // GetCollectionImagesAsync has no include_image_language parameter,
-                // so go through the details call with the Images append instead.
-                var collection = await client.GetCollectionAsync(
-                    tmdbId, apiLanguage, include, CollectionMethods.Images, ct)
+                var collection = await client.GetAsync<Collection>(endpoint, ct, apiLanguage, include, appendImages: true)
                     .ConfigureAwait(false);
                 return new MultiImages(collection?.Images?.Posters, collection?.Images?.Backdrops, null);
             },
             cancellationToken).ConfigureAwait(false);
+        return client.IsCurrent ? results : Array.Empty<RemoteImageInfo>();
     }
 }

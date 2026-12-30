@@ -3,164 +3,159 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ['v*.*.*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Leave blank to build only. To publish from protected main, enter an existing vMAJOR.MINOR.PATCH tag at this commit.'
+        type: string
+        required: false
+        default: ''
 
 permissions:
-  contents: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-
-      # net8.0 builds the Jellyfin 10.10/10.11 line, net10.0 the Jellyfin 12 line.
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
+          persist-credentials: false
+          fetch-depth: 0
 
-      - name: Restore
-        run: dotnet restore
-
-      - name: Determine version
-        id: ver
+      - name: Validate requested release against the checked-out main commit
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PROTECTED: ${{ github.ref_protected }}
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/v}"
-          else
-            VERSION="0.0.0-dev+${GITHUB_SHA::7}"
-          fi
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-
-          # Three-part release number. The fourth component is NOT taken from the
-          # tag: it is the server-line marker that the csproj assigns per target
-          # framework (see PluginRevision there).
-          NUM_VERSION="${VERSION%%-*}"
-          IFS=. read -r a b c _ <<< "$NUM_VERSION"
-          echo "base=${a:-0}.${b:-0}.${c:-0}" >> "$GITHUB_OUTPUT"
-
-      # The csproj is the single source of truth for the version. A tag that
-      # disagrees with it would publish artifacts whose assembly version and
-      # manifest entry differ, so fail loudly instead.
-      - name: Verify tag matches csproj PluginVersion (tag pushes only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          CSPROJ_VERSION="$(dotnet msbuild -getProperty:PluginVersion -p:TargetFramework=net8.0 -nologo)"
-          if [[ "${CSPROJ_VERSION}" != "${{ steps.ver.outputs.base }}" ]]; then
-            echo "::error::tag says ${{ steps.ver.outputs.base }} but csproj PluginVersion is ${CSPROJ_VERSION}"
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == 'ArneL25/jellyfin-plugin-language-aware-images' ]]
+          [[ "$GITHUB_REF" == refs/heads/main && "$PROTECTED" == true ]]
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected vMAJOR.MINOR.PATCH without leading zeros"
             exit 1
           fi
+          tagged_commit="$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")"
+          [[ "$tagged_commit" == "$GITHUB_SHA" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          jq -e '.guid == "a7ee4092-c3d0-40e8-8b8f-e88b00ad6490" and
+                 .name == "Language-Aware Images (ArneL25)" and .owner == "ArneL25"' meta.json
 
-      - name: Build, stage and zip both server lines
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.428'
+          global-json-file: global.json
+
+      - name: Verify pinned SDKs and check language preview
         run: |
-          BASE="${{ steps.ver.outputs.base }}"
-          echo '[]' > "${RUNNER_TEMP}/artifacts.json"
+          set -euo pipefail
+          [[ "$(dotnet --version)" == "10.0.405" ]]
+          dotnet --list-sdks | grep -F '8.0.428 ['
+          node tests/preview.mjs
 
-          for TFM in net8.0 net10.0; do
-            # Keep the framework -> revision/ABI mapping in the csproj only.
-            PROPS="$(dotnet msbuild -getProperty:PluginRevision -getProperty:PluginTargetAbi \
-                       -p:TargetFramework="$TFM" -nologo)"
-            REV="$(jq -er .Properties.PluginRevision <<< "$PROPS")"
-            ABI="$(jq -er .Properties.PluginTargetAbi <<< "$PROPS")"
-            NUM="${BASE}.${REV}"
+      # Keep compatibility assets separate from the baseline used for both ZIPs.
+      - name: Test Jellyfin 12.4.0 compatibility
+        run: |
+          dotnet test tests/LanguageAwareImages.Tests.csproj -c Release -p:RestoreLockedMode=true -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904 -f net10.0 \
+            -p:Jellyfin12Version=12.4.0 --artifacts-path "$RUNNER_TEMP/compat" \
+            -- RunConfiguration.TreatNoTestsAsError=true
 
-            dotnet publish -c Release -f "$TFM" -o "./publish/$TFM"
+      - name: Test both baseline targets
+        run: |
+          dotnet test tests/LanguageAwareImages.Tests.csproj -c Release -p:RestoreLockedMode=true -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904 \
+            -- RunConfiguration.TreatNoTestsAsError=true
 
-            mkdir -p "./out/$TFM"
-            cp "./publish/$TFM/Jellyfin.Plugin.LanguageAwareImages.dll" "./out/$TFM/"
-            cp "./publish/$TFM/TMDbLib.dll" "./out/$TFM/"
-            jq --arg v "$NUM" --arg abi "$ABI" --arg fw "$TFM" \
-               '.version = $v | .targetAbi = $abi | .framework = $fw' \
-               meta.json > "./out/$TFM/meta.json"
+      - name: Package both server lines
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          project=Jellyfin.Plugin.LanguageAwareImages.csproj
+          mkdir "$RUNNER_TEMP/packages"
+          for tfm in net8.0 net10.0; do
+            props="$(dotnet msbuild "$project" -nologo -p:Configuration=Release -p:TargetFramework="$tfm" \
+              -getProperty:PluginVersion -getProperty:PluginRevision -getProperty:PluginTargetAbi)"
+            base="$(jq -er .Properties.PluginVersion <<< "$props")"
+            revision="$(jq -er .Properties.PluginRevision <<< "$props")"
+            abi="$(jq -er .Properties.PluginTargetAbi <<< "$props")"
+            if [[ -n "$RELEASE_TAG" && "$RELEASE_TAG" != "v$base" ]]; then
+              echo "::error::Release tag must match PluginVersion for $tfm"
+              exit 1
+            fi
+            version="$base.$revision"
+            dotnet publish "$project" --no-restore -c Release -f "$tfm" -o "$RUNNER_TEMP/$tfm"
+            jq --arg v "$version" --arg abi "$abi" --arg fw "$tfm" \
+              '.version = $v | .targetAbi = $abi | .framework = $fw' \
+              meta.json > "$RUNNER_TEMP/$tfm/meta.json"
 
-            ZIP="language-aware-images_${NUM}.zip"
-            (cd "./out/$TFM" && zip -r "../../${ZIP}" .)
-            CHECKSUM="$(md5sum "${ZIP}" | awk '{print $1}')"
-            echo "built ${ZIP} (targetAbi ${ABI}, md5 ${CHECKSUM})"
-
-            jq --arg v "$NUM" --arg abi "$ABI" --arg zip "$ZIP" --arg cs "$CHECKSUM" \
-               '. += [{version: $v, targetAbi: $abi, zip: $zip, checksum: $cs}]' \
-               "${RUNNER_TEMP}/artifacts.json" > "${RUNNER_TEMP}/artifacts.json.new"
-            mv "${RUNNER_TEMP}/artifacts.json.new" "${RUNNER_TEMP}/artifacts.json"
+            archive="$RUNNER_TEMP/packages/language-aware-images_${version}.zip"
+            zip -j -MM "$archive" "$RUNNER_TEMP/$tfm/Jellyfin.Plugin.LanguageAwareImages.dll" \
+              "$RUNNER_TEMP/$tfm/TMDbLib.dll" "$RUNNER_TEMP/$tfm/meta.json" \
+              LICENSE LICENSE.TMDbLib.txt NOTICE.txt
+            unzip -tq "$archive"
           done
+          cd "$RUNNER_TEMP/packages"
+          sha256sum language-aware-images_*.zip > SHA256SUMS
+          # Jellyfin's manifest uses MD5. Never update the catalog from CI.
+          md5sum language-aware-images_*.zip
 
-      - name: Upload zips as workflow artifact
-        uses: actions/upload-artifact@v4
+      - name: Check archive contents, credits, checksums and manifest
+        run: python3 tools/catalog.py "$RUNNER_TEMP/packages"
+
+      - name: Upload packages for this run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plugin-zips
-          path: language-aware-images_*.zip
+          path: |
+            ${{ runner.temp }}/packages/*.zip
+            ${{ runner.temp }}/packages/SHA256SUMS
+          if-no-files-found: error
 
-      - name: Create GitHub Release (tag pushes only)
-        if: startsWith(github.ref, 'refs/tags/v')
+  publish:
+    needs: build
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'ArneL25/jellyfin-plugin-language-aware-images' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      inputs.release_tag != ''
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      # No source checkout or build in this job. Only retrieve this run's packages.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugin-zips
+          path: packages
+          digest-mismatch: error
+
+      - name: Publish both ZIPs to the existing tag
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          # Use the tagged commit's full message as release notes. If somehow
-          # empty (rare), fall back to a minimal placeholder.
-          git log -1 --format='%B' HEAD > /tmp/release-notes.md
-          if [ ! -s /tmp/release-notes.md ]; then
-            echo "Release ${{ steps.ver.outputs.version }}" > /tmp/release-notes.md
-          fi
-
-          gh release create "${GITHUB_REF#refs/tags/}" \
-            language-aware-images_*.zip \
-            --title "${GITHUB_REF#refs/tags/}" \
-            --notes-file /tmp/release-notes.md
-
-      - name: Update manifest.json (tag pushes only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          REPO="${GITHUB_REPOSITORY}"
-          TAG="${GITHUB_REF#refs/tags/}"
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          # Race protection: parallel pushes (main-branch workflow, developer
-          # push between checkout and our push) can move origin between our
-          # build and our manifest push. We can't rebase a manifest edit
-          # (they're guaranteed to conflict on the same JSON region), so each
-          # retry hard-resets to origin/main and re-applies the jq mutation
-          # against the freshest state. artifacts.json lives in RUNNER_TEMP so
-          # the reset can't take it with it.
-          for attempt in 1 2 3; do
-            git fetch origin main
-            git reset --hard origin/main
-
-            # One entry per server line, highest version first. Jellyfin keeps
-            # every entry whose targetAbi <= the server version and installs the
-            # highest, so both lines coexist in one feed.
-            jq --slurpfile arts "${RUNNER_TEMP}/artifacts.json" \
-               --arg ts "$TIMESTAMP" --arg repo "$REPO" --arg tag "$TAG" '
-              (($arts[0] | reverse) | map({
-                  version: .version,
-                  changelog: ("Release " + .version),
-                  targetAbi: .targetAbi,
-                  sourceUrl: ("https://github.com/" + $repo + "/releases/download/" + $tag + "/" + .zip),
-                  checksum: .checksum,
-                  timestamp: $ts
-                })) as $new
-              | ($new | map(.version)) as $newVersions
-              | .[0].versions = ($new + [.[0].versions[] | select(.version as $v | $newVersions | index($v) | not)])
-            ' manifest.json > manifest.json.new
-            mv manifest.json.new manifest.json
-
-            git add manifest.json
-            git commit -m "chore: publish ${TAG} to manifest [skip ci]"
-
-            if git push origin HEAD:main; then
-              exit 0
-            fi
-
-            echo "push attempt $attempt failed, retrying after 3s"
-            sleep 3
-          done
-          echo "manifest push failed after 3 attempts"
-          exit 1
+          set -euo pipefail
+          repo=ArneL25/jellyfin-plugin-language-aware-images
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]
+          [[ "$(gh api "repos/$repo/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          # Recheck the public tag after environment approval, including annotated tags.
+          git ls-remote --exit-code "https://github.com/$repo.git" \
+            "refs/tags/$RELEASE_TAG" "refs/tags/$RELEASE_TAG^{}" | cut -f1 | grep -Fx "$GITHUB_SHA"
+          cd packages
+          base="language-aware-images_${RELEASE_TAG#v}"
+          # Compare the exact two release assets without trusting paths from the artifact.
+          sha256sum "$base.0.zip" "$base.1.zip" | cmp - SHA256SUMS
+          gh release create "$RELEASE_TAG" --repo "$repo" --verify-tag \
+            --title "Language-Aware Images (ArneL25) $RELEASE_TAG" \
+            --notes "English and Dutch settings, language priorities, private activity counters and a manual connection test. Bring your own TMDB API key. Verify both ZIPs with SHA256SUMS. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. [Release notes](https://github.com/$repo/blob/$GITHUB_SHA/docs/RELEASE.md) · [Source and build instructions](https://github.com/$repo/tree/$GITHUB_SHA)" \
+            "$base.0.zip" "$base.1.zip" SHA256SUMS

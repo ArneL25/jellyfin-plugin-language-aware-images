@@ -6,27 +6,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A Jellyfin metadata plugin (GPL-3.0) that replaces the built-in TMDB
 image provider with one that respects the library's language and matches
-episode stills by title instead of by (Season, Episode) position. Pulls images
-via `TMDbLib`.
+episode stills by title instead of by (Season, Episode) position. Uses TMDbLib models and an HTTPS transport for images.
 
 The project **multi-targets two Jellyfin server lines** from one source tree
 (see "Dual-target layout" below): `net8.0` against Jellyfin 10.10/10.11 and
 `net10.0` against Jellyfin 12. The source compiles unchanged against both
 package sets, so there are no `#if` branches and there must not be any.
 
-## Build / install / develop
+## Build / develop
 
-```bash
-dotnet build                       # compiles BOTH target frameworks
-./build.sh                         # publish + install into the local Jellyfin plugin dir (net10.0 / Jellyfin 12)
-TFM=net8.0 ./build.sh              # same, for a local Jellyfin 10.10/10.11
-```
-
-`build.sh` installs to `$HOME/Library/Application Support/jellyfin/plugins/LanguageAwareImages`
-by default (macOS); override with `JELLYFIN_PLUGIN_DIR`. It reads the version
-and `targetAbi` for the chosen framework back out of MSBuild and writes a
-matching `meta.json` next to the DLLs, so the installed plugin always declares
-the ABI it was actually built against. It needs `jq`.
+`dotnet build` targets both frameworks. `./build.sh` builds net10.0 by
+default, or set `TFM=net8.0`. It requires jq and stages the two DLLs,
+derived meta.json, LICENSE, LICENSE.TMDbLib.txt and NOTICE.txt in a fresh
+directory under out/. It never installs.
+See [test and restore instructions](tests/README.md).
 
 Only two assemblies ship: `Jellyfin.Plugin.LanguageAwareImages.dll` and
 `TMDbLib.dll` (the Jellyfin `Controller`/`Model` packages are reference-only,
@@ -36,14 +29,9 @@ TMDbLib needs it, and Jellyfin's own `MediaBrowser.Providers` still references
 it on both 10.10 and 12, so it resolves from the server output. Re-check that
 before targeting any future server line.
 
-There are no automated tests. Verification is manual: build, install, restart
-Jellyfin, and trigger a metadata refresh on a library item. Enable `Debug`
-logging in Jellyfin to see this plugin's ranking/match decisions (it logs under
-the `LanguageAwareImages` prefix).
-
 ## Dual-target layout
 
-The csproj is the single source of truth for the whole mapping. `PluginVersion`
+JellyfinVersions.props defines the reference versions. In the csproj, `PluginVersion`
 holds the three-part release number; each target framework then adds its own
 `PluginRevision` (the fourth version component) and `PluginTargetAbi`:
 
@@ -67,21 +55,12 @@ rather than restating it, so it exists in one place only.
 
 ## Release flow
 
-Releases are driven entirely by git tags through `.github/workflows/build.yml`:
-
-1. Bump `PluginVersion` in the `.csproj` (three parts, no fourth component) and
-   set `version` + `changelog` in `meta.json`.
-2. Push a tag `vX.Y.Z`. CI verifies the tag matches `PluginVersion` and fails
-   the build if it doesn't, then for **each** target framework publishes, writes
-   a derived `meta.json` (version/targetAbi/framework), and zips it with the two
-   DLLs. Both zips go onto one GitHub Release (release notes = the tag commit's
-   full message), and CI commits **two** `manifest.json` entries back to `main`
-   with `[skip ci]`.
-
-`manifest.json` is the Jellyfin plugin-repo feed users add; it is machine-edited
-by CI, so don't hand-edit version entries. The checked-in `meta.json` is only a
-template: its `version`/`targetAbi`/`framework` are overwritten per artifact, so
-the values sitting in git are the `net8.0` ones and are not authoritative.
+CI builds and tests with read-only permissions. Release publication requires
+a manual dispatch on protected main with an existing matching tag. CI never
+commits manifest.json. The checked-in meta.json is a net8.0 template.
+Verify both ZIPs against the release's SHA256SUMS before calculating the
+Jellyfin MD5 checksums from the downloaded assets. See README.md for release
+prerequisites and credits.
 
 ## Architecture
 
@@ -121,9 +100,9 @@ excluded: dropped before mapping (no rank)
 ORDER BY rank, then vote_count DESC tiebreak within a bucket
 ```
 
-**Episode title-matching (`LanguageAwareEpisodeImageProvider`)** — fetches the
-whole show's episodes once per `(showId, language)`, caches a normalised
-`title → stillPath` map in a process-lifetime static `ConcurrentDictionary`,
+**Episode title-matching (`LanguageAwareEpisodeImageProvider`)** — opt-in, fetches the
+regular seasons per `(showId, language)`, caches a normalised
+`title → stillPath` map in `EpisodeTitleCache` (24 hours, 64 show/language pairs per credential),
 and looks up the local episode's title against it. This decouples the image
 from the (S,E) slot so alternative orderings (Disney+/DVD/chronological) get
 the correct still. Always returns the title-matched still when found (not just
@@ -172,12 +151,15 @@ would drop them (this was the v0.8.0 bug behind issue #2's follow-up reports).
 
 ### Other shared base-class behavior
 
-- `Config` is a static accessor over `Plugin.Instance.Configuration`; all
+- `Config` is a virtual accessor over `Plugin.Instance.Configuration`; all
   provider tuning reads from `PluginConfiguration` (mirrored 1:1 in the README
   config table and the embedded `Configuration/configPage.html`).
-- One shared static `TMDbClient`, rebuilt only when the API key changes
-  (`GetClient`). Falls back to Jellyfin's bundled public TMDB key when the user
-  hasn't set their own.
+- Keep JSON responses free of the XML credential. Update the bilingual strings table, editor validation and shared priorities.json cases alongside any behavior changes. See docs/REVIEW.md and docs/OPERATIONS.md.
+- All five providers require a configured TMDB API key before network or
+  cache access. Never put the key in logs, cache identifiers or defaults.
+- `TmdbRequests` uses TMDbLib models and deserialization with a shared,
+  redirect-disabled HTTP client. Keep the retry policy in one place and
+  never log query strings or exception details.
 - `GetPreferredLanguages` resolves the ordered preferred cascade
   (`PreferredLanguageOverride` as a comma list, else the item's library metadata
   language auto-expanded `pt-BR` → `[pt-br, pt]`). `GetLibraryLanguageTag`

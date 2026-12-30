@@ -1,0 +1,10 @@
+[
+  {"Type":"Posters","Settings":{"PreferredLanguageOverride":"EN,en","FallbackLanguage":"en,nl"},"Order":["en","nl"]},
+  {"Type":"Backdrops","Settings":{"PreferredLanguageOverride":"en","FallbackLanguage":"nl","PreferNoLanguageForBackdrops":true},"Order":["@neutral","en","nl"]},
+  {"Type":"Logos","Settings":{"PreferredLanguageOverride":"en","FallbackLanguage":"nl","IncludeOriginalLanguage":true,"OriginalLanguageLast":false},"Order":["en","@original","nl","@neutral"]},
+  {"Type":"Thumbs","Settings":{"PreferredLanguageOverride":"en","FallbackLanguage":"nl","IncludeOriginalLanguage":true,"IncludeNoLanguageForThumbs":true},"Order":["en","nl","@original","@neutral"]},
+  {"Type":"Posters","Settings":{"PreferredLanguageOverride":"en","FallbackLanguage":"nl","OnlyOriginalLanguageForPosters":true},"Order":["@original"]},
+  {"Type":"Posters","Settings":{"PreferredLanguageOverride":"pt-BR,pt","FallbackLanguage":"pt,nl"},"Order":["pt-br","pt","nl"]},
+  {"Type":"Posters","Settings":{"PreferredLanguageOverride":"","FallbackLanguage":""},"Order":["@library"]},
+  {"Type":"Posters","Settings":{"PreferredLanguageOverride":"en","FallbackLanguage":"","OnlyOriginalLanguageForPosters":true,"IncludeNoLanguageForPosters":true},"Order":["@original","@neutral"]}
+]

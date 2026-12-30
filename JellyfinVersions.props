@@ -1,0 +1,10 @@
+<Project>
+  <!-- Override only the .NET 10 reference for an isolated compatibility run. -->
+  <PropertyGroup>
+    <Jellyfin12Version Condition="'$(Jellyfin12Version)' == ''">12.0.0</Jellyfin12Version>
+    <JellyfinPackageVersion Condition="'$(TargetFramework)' == 'net8.0'">10.10.7</JellyfinPackageVersion>
+    <JellyfinPackageVersion Condition="'$(TargetFramework)' == 'net10.0'">$(Jellyfin12Version)</JellyfinPackageVersion>
+    <!-- Keep the compatibility restore from rewriting the baseline lockfile. -->
+    <NuGetLockFilePath Condition="'$(Jellyfin12Version)' != '12.0.0'">$(MSBuildProjectDirectory)/packages.jellyfin-$(Jellyfin12Version).lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+</Project>

@@ -27,6 +27,13 @@ public class LanguageAwareSeasonImageProvider : LanguageAwareImageProviderBase, 
 
     public async Task<IEnumerable<RemoteImageInfo>> GetImages(BaseItem item, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var client = GetClient();
+        if (client is null)
+        {
+            return Array.Empty<RemoteImageInfo>();
+        }
+
         if (item is not Season season || season.IndexNumber is null)
         {
             return Array.Empty<RemoteImageInfo>();
@@ -42,28 +49,28 @@ public class LanguageAwareSeasonImageProvider : LanguageAwareImageProviderBase, 
         var apiLanguage = LanguageMatching.ToTmdbLanguage(
             preferred.Count > 0 ? preferred[0] : (GetFallbackLanguages().FirstOrDefault() ?? string.Empty));
 
-        var client = GetClient();
+        var endpoint = $"tv/{seriesTmdbId}";
 
         var originalLanguage = string.Empty;
         if (NeedsOriginalLanguage())
         {
-            var show = await client.GetTvShowAsync(seriesTmdbId, TvShowMethods.Undefined, cancellationToken: cancellationToken)
+            var show = await client.GetAsync<TvShow>(endpoint, cancellationToken)
                 .ConfigureAwait(false);
             originalLanguage = NormaliseLanguage(show?.OriginalLanguage);
         }
 
-        return await FetchRankMapAsync(
+        var results = await FetchRankMapAsync(
             item,
             new[] { ImageType.Primary },
             originalLanguage,
             async (include, ct) =>
             {
-                var images = await client.GetTvSeasonImagesAsync(
-                    seriesTmdbId, season.IndexNumber.Value,
-                    language: apiLanguage, includeImageLanguage: include, cancellationToken: ct)
+                var images = await client.GetAsync<TMDbLib.Objects.General.Images>(
+                    $"{endpoint}/season/{season.IndexNumber.Value}/images", ct, apiLanguage, include)
                     .ConfigureAwait(false);
                 return new MultiImages(images?.Posters, null, null);
             },
             cancellationToken).ConfigureAwait(false);
+        return client.IsCurrent ? results : Array.Empty<RemoteImageInfo>();
     }
 }

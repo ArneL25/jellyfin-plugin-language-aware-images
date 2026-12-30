@@ -1,336 +1,421 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-    <title>Language-Aware Images</title>
-</head>
+<html>
+<head><title>Language-Aware Images (ArneL25)</title></head>
 <body>
-<div id="LanguageAwareImagesConfigPage"
-     data-role="page"
-     class="page type-interior pluginConfigurationPage"
+<div id="LanguageAwareImagesConfigPage" data-role="page" class="page type-interior pluginConfigurationPage"
      data-require="emby-input,emby-button,emby-checkbox,emby-select">
-    <div data-role="content">
-        <div class="content-primary">
-            <form id="LanguageAwareImagesConfigForm">
-                <div class="verticalSection">
-                    <h2 class="sectionTitle">Language-Aware Images</h2>
-                    <p>Replaces the built-in TMDB image provider. Uses each library's metadata
-                       language by default and sorts images by <code>vote_count</code> within
-                       each language bucket, the same way TMDB's own UI ranks them.</p>
-                </div>
-
-                <div class="verticalSection">
-                    <h3 class="checkboxListLabel">Languages</h3>
-
-                    <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="PreferredLanguageOverride">Preferred language override (ISO 639-1)</label>
-                        <input is="emby-input" type="text" id="PreferredLanguageOverride" />
-                        <div class="fieldDescription">
-                            Leave empty (recommended) to use each library's metadata language,
-                            auto-expanding a regional value (<code>pt-BR</code> &rarr;
-                            <code>pt-br, pt</code>). Or set an ordered, comma-separated priority
-                            list like <code>pt-br,pt,pt-pt</code> to force it for every library.
-                        </div>
-                    </div>
-
-                    <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="FallbackLanguage">Fallback language (ISO 639-1)</label>
-                        <input is="emby-input" type="text" id="FallbackLanguage" required />
-                        <div class="fieldDescription">Used when no preferred-language image exists. Comma-separated, e.g. <code>en</code> or <code>en,fr</code>.</div>
-                    </div>
-
-                    <div class="checkboxContainer checkboxContainer-withDescription">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="IncludeOriginalLanguage" />
-                            <span>Also include the title's original language</span>
-                        </label>
-                        <div class="fieldDescription checkboxFieldDescription">
-                            Adds the title's original language as an extra bucket. Useful for
-                            anime / foreign-cinema fans: a German user can see the Japanese
-                            poster for <i>Princess Mononoke</i> instead of the US export.
-                            Costs one extra API call per item.
-                        </div>
-                    </div>
-
-                    <div class="checkboxContainer checkboxContainer-withDescription">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="OriginalLanguageLast" />
-                            <span>Put the original language last</span>
-                        </label>
-                        <div class="fieldDescription checkboxFieldDescription">
-                            On (default): the original-language bucket sits after the fallback
-                            languages, so a title shows under its international name first and
-                            the original (e.g. Japanese or Korean) artwork only as a last
-                            resort. Off: between preferred and fallback. Only applies when
-                            "Also include the title's original language" is on.
-                        </div>
-                    </div>
-
-                    <div class="checkboxContainer checkboxContainer-withDescription">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="OnlyOriginalLanguageForPosters" />
-                            <span>Posters: only use the original language (strict)</span>
-                        </label>
-                        <div class="fieldDescription checkboxFieldDescription">
-                            Strict mode for posters: drops everything that isn't in the title's
-                            original language. For purists who want the original artwork no matter
-                            what their library language is. Implies "Also include the title's
-                            original language". Backdrops and logos are unaffected.
-                        </div>
-                    </div>
-                </div>
-
-                <div class="verticalSection">
-                    <h3 class="checkboxListLabel">Textless (no language tag) images</h3>
-                    <p style="margin-top: 0.5em">Per image type, since logos and backdrops usually
-                       work fine textless but posters generally don't. Enable "Prefer" to rank the
-                       textless version <em>above</em> titled art when one exists (only takes effect
-                       while "Allow" is on for that type).</p>
-
-                    <div class="checkboxContainer">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="IncludeNoLanguageForPosters" />
-                            <span>Allow textless posters</span>
-                        </label>
-                    </div>
-                    <div class="checkboxContainer" style="margin-left: 2.5em">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="PreferNoLanguageForPosters" />
-                            <span>Prefer textless posters over titled</span>
-                        </label>
-                    </div>
-
-                    <div class="checkboxContainer">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="IncludeNoLanguageForBackdrops" />
-                            <span>Allow textless backdrops</span>
-                        </label>
-                    </div>
-                    <div class="checkboxContainer" style="margin-left: 2.5em">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="PreferNoLanguageForBackdrops" />
-                            <span>Prefer textless backdrops over titled</span>
-                        </label>
-                    </div>
-
-                    <div class="checkboxContainer">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="IncludeNoLanguageForLogos" />
-                            <span>Allow textless logos</span>
-                        </label>
-                    </div>
-                    <div class="checkboxContainer" style="margin-left: 2.5em">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="PreferNoLanguageForLogos" />
-                            <span>Prefer textless logos over titled</span>
-                        </label>
-                    </div>
-
-                    <div class="checkboxContainer">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="IncludeNoLanguageForThumbs" />
-                            <span>Allow textless thumbs (last resort when no titled backdrop exists)</span>
-                        </label>
-                    </div>
-                </div>
-
-                <div class="verticalSection">
-                    <h3 class="checkboxListLabel">Sorting and quality</h3>
-
-                    <div class="checkboxContainer checkboxContainer-withDescription">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="SortByVotes" />
-                            <span>Sort by vote count (recommended)</span>
-                        </label>
-                        <div class="fieldDescription checkboxFieldDescription">
-                            Sorts images within each language bucket by <code>vote_count</code>
-                            (most popular first), matching TMDB's own <code>/images</code> UI.
-                            When off, sorts by <code>vote_average</code> (highest rating first),
-                            which is Jellyfin's default behavior, but a single 5-star vote can
-                            outrank a 4.8-star image with 100 votes.
-                        </div>
-                    </div>
-
-                    <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="MinimumVoteCount">Minimum vote count</label>
-                        <input is="emby-input" type="number" id="MinimumVoteCount" min="0" step="1" />
-                        <div class="fieldDescription">
-                            Drops images with fewer than this many TMDB votes. Default
-                            <code>0</code> keeps everything. A vote count of 0 usually
-                            means "not voted on yet" rather than "junk", and you don't
-                            want to fall back to English just because the German poster
-                            hasn't been rated. Bump to <code>1</code>+ to aggressively
-                            trim unvalidated uploads.
-                        </div>
-                    </div>
-                </div>
-
-                <div class="verticalSection">
-                    <h3 class="checkboxListLabel">Episode images</h3>
-
-                    <div class="checkboxContainer checkboxContainer-withDescription">
-                        <label>
-                            <input is="emby-checkbox" type="checkbox" id="MatchEpisodeImagesByTitle" />
-                            <span>Match TMDB episode images by title (recommended)</span>
-                        </label>
-                        <div class="fieldDescription checkboxFieldDescription">
-                            For shows with alternative orderings (Bluey, Star Trek, Doctor Who Classic etc.)
-                            where your library order doesn't match TMDB's. Smart mode: only intervenes when
-                            the TMDB title at (S, E) differs from your local title. In-sync shows still
-                            get the built-in provider's full image set. Costs one TMDB API call per season
-                            per show on first encounter, cached afterwards.
-                        </div>
-                    </div>
-                </div>
-
-                <div class="verticalSection">
-                    <h3 class="checkboxListLabel">Image scaling</h3>
-                    <p style="margin-top: 0.5em">TMDB serves images at preset widths. Smaller saves
-                       bandwidth and disk; larger gives more resolution. Defaults match the official
-                       TMDB plugin (all original).</p>
-
-                    <div class="selectContainer">
-                        <label class="selectLabel" for="PosterImageSize">Poster</label>
-                        <select is="emby-select" id="PosterImageSize">
-                            <option value="w92">w92</option>
-                            <option value="w154">w154</option>
-                            <option value="w185">w185</option>
-                            <option value="w342">w342</option>
-                            <option value="w500">w500</option>
-                            <option value="w780">w780</option>
-                            <option value="original">original</option>
+<style>
+#lai {max-width:52rem;margin:auto;padding:1rem;line-height:1.45;overflow-wrap:anywhere}
+#lai * {box-sizing:border-box}
+#lai h2,#lai h3,#lai p {margin:.3em 0 .75em}
+#lai .cardBoxLAI,#lai details {padding:1em;margin:1em 0;border:1px solid rgba(128,140,155,.45);border-radius:.7em}
+#lai .gridLAI {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17em),1fr));gap:.8em}
+#lai .rowLAI,#lai .actionsLAI {display:flex;align-items:center;flex-wrap:wrap;gap:.55em}
+#lai .rowLAI {padding:.65em 0;border-top:1px solid rgba(128,140,155,.25)}
+#lai .typeLAI {flex:1 1 11em;min-width:0}
+#lai select.emby-select {appearance:auto;padding-inline-end:.65em}
+#lai .rowLAI select {width:auto;max-width:100%;margin:0}
+#lai .hintLAI,#lai .orderLAI {font-size:.92em;opacity:.86}
+#lai .orderLAI {margin-top:.18em}
+#lai .fieldLAI {display:block;margin:.4em 0;min-width:0}
+#lai input:not([type=checkbox]),#lai select {display:block;max-width:100%;margin-top:.35em}
+#lai input:not([type=checkbox]),#lai .fieldLAI select {width:100%}
+#lai .checkLAI {display:flex;align-items:center;gap:.55em;min-height:2.6em}
+#lai .checkLAI input {width:1.22em;height:1.22em;flex:none;accent-color:#00a4dc}
+#lai summary {font-weight:600;cursor:pointer;padding:.3em 0}
+#lai button {margin:0;min-height:2.7em;white-space:normal}
+#lai :focus-visible {outline:3px solid #00a4dc;outline-offset:3px}
+#lai button:disabled {opacity:.55}
+#lai .badgeLAI {display:inline-flex;align-items:center;gap:.5em;flex:1 1 14em;font-weight:600}
+#lai .badgeLAI:before {content:"";width:.7em;height:.7em;border-radius:50%;background:#eda640;flex:none}
+#lai .badgeLAI[data-state=ok]:before {background:#42bb85}
+#lai .badgeLAI[data-state=missing]:before {background:#8999a8}
+#lai .statusLAI {display:grid;grid-template-columns:1fr auto;gap:.4em 1em}
+#lai dd {margin:0;text-align:right}
+#lai .feedbackLAI:not(:empty) {padding:.6em;border-inline-start:3px solid #00a4dc;margin:.5em 0}
+#lai [hidden] {display:none!important}
+#lai .footLAI {margin:2em 0;font-size:.88em}
+@media(max-width:36em){#lai .rowLAI select,#lai .typeLAI {width:100%;flex-basis:100%}#lai .statusLAI {display:block}#lai dd{text-align:start;margin-bottom:.6em}}
+</style>
+<div data-role="content"><div class="content-primary">
+<form id="lai" novalidate>
+    <h2 class="sectionTitle">Language-Aware Images (ArneL25)</h2>
+    <p data-t="intro"></p>
+    <div id="laiLoad" role="alert"></div>
+    <div id="laiBody" hidden>
+        <section class="cardBoxLAI">
+            <div class="actionsLAI">
+                <span id="laiConnection" class="badgeLAI" role="status"></span>
+                <button type="button" class="raised" is="emby-button" id="laiTest" data-t="test"></button>
+            </div>
+            <div class="feedbackLAI" id="laiTestMessage" role="status"></div>
+            <details id="laiAccess"><summary data-t="access"></summary>
+                <p class="hintLAI" data-t="keyHelp"></p>
+                <a class="button-link" href="https://developer.themoviedb.org/docs/getting-started" target="_blank" rel="noopener noreferrer" data-t="getKey"></a>
+                <div class="gridLAI">
+                    <label class="fieldLAI"><span data-t="keyAction"></span>
+                        <select class="emby-select emby-select-withcolor" id="TmdbKeyAction">
+                            <option value="keep" data-t="keep"></option>
+                            <option value="replace" data-t="replace"></option>
+                            <option value="remove" data-t="remove"></option>
                         </select>
-                    </div>
-
-                    <div class="selectContainer">
-                        <label class="selectLabel" for="BackdropImageSize">Backdrop</label>
-                        <select is="emby-select" id="BackdropImageSize">
-                            <option value="w300">w300</option>
-                            <option value="w780">w780</option>
-                            <option value="w1280">w1280</option>
-                            <option value="original">original</option>
-                        </select>
-                    </div>
-
-                    <div class="selectContainer">
-                        <label class="selectLabel" for="LogoImageSize">Logo</label>
-                        <select is="emby-select" id="LogoImageSize">
-                            <option value="w45">w45</option>
-                            <option value="w92">w92</option>
-                            <option value="w154">w154</option>
-                            <option value="w185">w185</option>
-                            <option value="w300">w300</option>
-                            <option value="w500">w500</option>
-                            <option value="original">original</option>
-                        </select>
-                    </div>
-
-                    <div class="selectContainer">
-                        <label class="selectLabel" for="StillImageSize">Still (episode images)</label>
-                        <select is="emby-select" id="StillImageSize">
-                            <option value="w92">w92</option>
-                            <option value="w185">w185</option>
-                            <option value="w300">w300</option>
-                            <option value="original">original</option>
-                        </select>
-                    </div>
+                    </label>
+                    <label class="fieldLAI" id="laiKeyField" hidden><span data-t="newKey"></span>
+                        <input class="emby-input" type="password" id="TmdbApiKey" autocomplete="new-password" maxlength="128" spellcheck="false" />
+                    </label>
                 </div>
-
-                <div class="verticalSection">
-                    <h3 class="checkboxListLabel">TMDB API</h3>
-
-                    <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="TmdbApiKey">TMDB API key (optional)</label>
-                        <input is="emby-input" type="text" id="TmdbApiKey" />
-                        <div class="fieldDescription">
-                            Leave empty to use Jellyfin's bundled key. Bring your own to avoid sharing rate limits.
-                        </div>
-                    </div>
-                </div>
-
-                <div>
-                    <button is="emby-button" type="submit" class="raised button-submit block">
-                        <span>Save</span>
-                    </button>
-                </div>
-            </form>
+            </details>
+            <details><summary data-t="metrics"></summary>
+                <dl class="statusLAI" id="laiStats"></dl>
+                <p class="hintLAI" data-t="metricHelp"></p>
+                <button is="emby-button" type="button" class="raised" id="laiRefresh" data-t="refresh"></button>
+            </details>
+        </section>
+        <section class="cardBoxLAI">
+            <h3 data-t="languages"></h3>
+            <div class="gridLAI">
+                <label class="fieldLAI"><span data-t="primary"></span>
+                    <input class="emby-input" id="PreferredLanguageOverride" maxlength="512" spellcheck="false" />
+                </label>
+                <label class="fieldLAI"><span data-t="fallback"></span>
+                    <input class="emby-input" id="FallbackLanguage" maxlength="512" spellcheck="false" />
+                </label>
+            </div>
+            <p class="hintLAI" data-t="languageHelp"></p>
+            <div id="laiValidation" role="alert"></div>
+            <h3 data-t="priorities"></h3>
+            <div id="laiOrders" aria-live="polite"></div>
+            <p class="hintLAI" data-t="orderHelp"></p>
+            <p class="hintLAI" data-t="labels"></p>
+        </section>
+        <details><summary data-t="advanced"></summary>
+            <div id="laiChecks"></div>
+            <p class="hintLAI" data-t="matchHelp"></p>
+            <label class="fieldLAI"><span data-t="minimum"></span>
+                <input class="emby-input" id="MinimumVoteCount" type="number" step="1" min="0" max="2147483647" />
+            </label>
+        </details>
+        <details><summary data-t="sizes"></summary><p data-t="sizeHelp"></p><div id="laiSizes" class="gridLAI"></div></details>
+        <div class="actionsLAI">
+            <button type="submit" is="emby-button" class="raised button-submit" id="laiSave" data-t="save"></button>
+            <button type="button" is="emby-button" class="raised" id="laiReset" data-t="reset"></button>
         </div>
+        <div class="feedbackLAI" id="laiMessage" role="status"></div>
     </div>
+    <div class="footLAI">
+        <h3 class="checkboxListLabel">Credits</h3>
+        <img alt="TMDB" width="100" style="max-width: 100%; height: auto"
+                         src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB2aWV3Qm94PSIwIDAgMTkwLjI0IDgxLjUyIj48ZGVmcz48c3R5bGU+LmNscy0xe2ZpbGw6dXJsKCNsaW5lYXItZ3JhZGllbnQpO308L3N0eWxlPjxsaW5lYXJHcmFkaWVudCBpZD0ibGluZWFyLWdyYWRpZW50IiB5MT0iNDAuNzYiIHgyPSIxOTAuMjQiIHkyPSI0MC43NiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzkwY2VhMSIvPjxzdG9wIG9mZnNldD0iMC41NiIgc3RvcC1jb2xvcj0iIzNjYmVjOSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzAwYjNlNSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjx0aXRsZT5Bc3NldCAyPC90aXRsZT48ZyBpZD0iTGF5ZXJfMiIgZGF0YS1uYW1lPSJMYXllciAyIj48ZyBpZD0iTGF5ZXJfMS0yIiBkYXRhLW5hbWU9IkxheWVyIDEiPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTEwNS42NywzNi4wNmg2Ni45QTE3LjY3LDE3LjY3LDAsMCwwLDE5MC4yNCwxOC40aDBBMTcuNjcsMTcuNjcsMCwwLDAsMTcyLjU3LjczaC02Ni45QTE3LjY3LDE3LjY3LDAsMCwwLDg4LDE4LjRoMEExNy42NywxNy42NywwLDAsMCwxMDUuNjcsMzYuMDZabS04OCw0NWg3Ni45QTE3LjY3LDE3LjY3LDAsMCwwLDExMi4yNCw2My40aDBBMTcuNjcsMTcuNjcsMCwwLDAsOTQuNTcsNDUuNzNIMTcuNjdBMTcuNjcsMTcuNjcsMCwwLDAsMCw2My40SDBBMTcuNjcsMTcuNjcsMCwwLDAsMTcuNjcsODEuMDZaTTEwLjQxLDM1LjQyaDcuOFY2LjkyaDEwLjFWMEguMzF2Ni45aDEwLjFabTI4LjEsMGg3LjhWOC4yNWguMWw5LDI3LjE1aDZsOS4zLTI3LjE1aC4xVjM1LjRoNy44VjBINjYuNzZsLTguMiwyMy4xaC0uMUw1MC4zMSwwSDM4LjUxWk0xNTIuNDMsNTUuNjdhMTUuMDcsMTUuMDcsMCwwLDAtNC41Mi01LjUyLDE4LjU3LDE4LjU3LDAsMCwwLTYuNjgtMy4wOCwzMy41NCwzMy41NCwwLDAsMC04LjA3LTFoLTExLjd2MzUuNGgxMi43NWEyNC41OCwyNC41OCwwLDAsMCw3LjU1LTEuMTVBMTkuMzQsMTkuMzQsMCwwLDAsMTQ4LjExLDc3YTE2LjI3LDE2LjI3LDAsMCwwLDQuMzctNS41LDE2LjkxLDE2LjkxLDAsMCwwLDEuNjMtNy41OEExOC41LDE4LjUsMCwwLDAsMTUyLjQzLDU1LjY3Wk0xNDUsNjguNkE4LjgsOC44LDAsMCwxLDE0Mi4zNiw3MmExMC43LDEwLjcsMCwwLDEtNCwxLjgyLDIxLjU3LDIxLjU3LDAsMCwxLTUsLjU1aC00LjA1di0yMWg0LjZhMTcsMTcsMCwwLDEsNC42Ny42MywxMS42NiwxMS42NiwwLDAsMSwzLjg4LDEuODdBOS4xNCw5LjE0LDAsMCwxLDE0NSw1OWE5Ljg3LDkuODcsMCwwLDEsMSw0LjUyQTExLjg5LDExLjg5LDAsMCwxLDE0NSw2OC42Wm00NC42My0uMTNhOCw4LDAsMCwwLTEuNTgtMi42MkE4LjM4LDguMzgsMCwwLDAsMTg1LjYzLDY0YTEwLjMxLDEwLjMxLDAsMCwwLTMuMTctMXYtLjFhOS4yMiw5LjIyLDAsMCwwLDQuNDItMi44Miw3LjQzLDcuNDMsMCwwLDAsMS42OC01LDguNDIsOC40MiwwLDAsMC0xLjE1LTQuNjUsOC4wOSw4LjA5LDAsMCwwLTMtMi43MiwxMi41NiwxMi41NiwwLDAsMC00LjE4LTEuMywzMi44NCwzMi44NCwwLDAsMC00LjYyLS4zM2gtMTMuMnYzNS40aDE0LjVhMjIuNDEsMjIuNDEsMCwwLDAsNC43Mi0uNSwxMy41MywxMy41MywwLDAsMCw0LjI4LTEuNjUsOS40Miw5LjQyLDAsMCwwLDMuMS0zLDguNTIsOC41MiwwLDAsMCwxLjItNC42OEE5LjM5LDkuMzksMCwwLDAsMTg5LjY2LDY4LjQ3Wk0xNzAuMjEsNTIuNzJoNS4zYTEwLDEwLDAsMCwxLDEuODUuMTgsNi4xOCw2LjE4LDAsMCwxLDEuNy41NywzLjM5LDMuMzksMCwwLDEsMS4yMiwxLjEzLDMuMjIsMy4yMiwwLDAsMSwuNDgsMS44MiwzLjYzLDMuNjMsMCwwLDEtLjQzLDEuOCwzLjQsMy40LDAsMCwxLTEuMTIsMS4yLDQuOTIsNC45MiwwLDAsMS0xLjU4LjY1LDcuNTEsNy41MSwwLDAsMS0xLjc3LjJoLTUuNjVabTExLjcyLDIwYTMuOSwzLjksMCwwLDEtMS4yMiwxLjMsNC42NCw0LjY0LDAsMCwxLTEuNjguNyw4LjE4LDguMTgsMCwwLDEtMS44Mi4yaC03di04aDUuOWExNS4zNSwxNS4zNSwwLDAsMSwyLC4xNSw4LjQ3LDguNDcsMCwwLDEsMi4wNS41NSw0LDQsMCwwLDEsMS41NywxLjE4LDMuMTEsMy4xMSwwLDAsMSwuNjMsMkEzLjcxLDMuNzEsMCwwLDEsMTgxLjkzLDcyLjcyWiIvPjwvZz48L2c+PC9zdmc+" />
+        <p>This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>
+    </div>
+</form>
+</div></div>
+<script type="text/javascript">
+(function () {
+    'use strict';
+    // English fallback, Dutch. Add a column and a locale entry for another language.
+    const strings = {
+        intro: ['Choose artwork independently of the language of your titles and descriptions.', 'Kies de taal van je afbeeldingen los van de taal van je titels en beschrijvingen.'],
+        test: ['Test saved key', 'Opgeslagen sleutel testen'],
+        access: ['TMDB API key', 'TMDB-API-sleutel'],
+        keyHelp: ['Your own TMDB API key is required. Without a key this plugin makes no TMDB requests. Other providers still work. The key is masked but stored unencrypted in the server configuration. Save before testing a new key.', 'Je hebt een eigen TMDB-API-sleutel nodig. Zonder sleutel doet deze plugin geen aanvragen bij TMDB. Andere providers blijven werken. De sleutel is afgeschermd op het scherm maar staat onversleuteld in de serverconfiguratie. Sla een nieuwe sleutel op vóór je hem test.'],
+        getKey: ['Request a TMDB API key', 'Een TMDB-API-sleutel aanvragen'],
+        keyAction: ['On save', 'Bij het opslaan'],
+        keep: ['Leave unchanged', 'Ongewijzigd laten'],
+        replace: ['Set or replace key', 'Sleutel instellen of vervangen'],
+        remove: ['Remove key', 'Sleutel verwijderen'],
+        newKey: ['New API key (v3)', 'Nieuwe API-sleutel (v3)'],
+        missing: ['TMDB · No key configured', 'TMDB · Geen sleutel ingesteld'],
+        untested: ['TMDB · Key saved, not tested yet', 'TMDB · Sleutel opgeslagen, nog niet getest'],
+        ok: ['TMDB · Last test successful', 'TMDB · Laatste test geslaagd'],
+        invalid: ['TMDB · Invalid key', 'TMDB · Ongeldige sleutel'],
+        denied: ['TMDB · Access denied', 'TMDB · Geen toegang'],
+        limited: ['TMDB · Rate limit reached. Try later.', 'TMDB · Aanvraaglimiet bereikt. Probeer het later opnieuw.'],
+        network: ['TMDB · Network error, timeout or unexpected response', 'TMDB · Netwerkfout, time-out of onverwacht antwoord'],
+        busy: ['Please wait. Tests are limited to one every 15 seconds and respect TMDB waiting periods.', 'Even geduld. Er is één test per 15 seconden mogelijk. Ook de wachttijd van TMDB geldt.'],
+        testing: ['Testing the saved key…', 'Opgeslagen sleutel wordt getest…'],
+        metrics: ['Activity since server start', 'Activiteit sinds de serverstart'],
+        configured: ['Key configured', 'Sleutel ingesteld'], yes: ['Yes','Ja'], no: ['No','Nee'],
+        lastSuccess: ['Last successful API request', 'Laatste geslaagde API-aanvraag'],
+        lastTest: ['Last test of this key', 'Laatste test met deze sleutel'],
+        never: ['None yet', 'Nog geen'],
+        Requests: ['API requests', 'API-aanvragen'], Attempts: ['HTTP attempts', 'HTTP-pogingen'],
+        Failed: ['Failed requests', 'Mislukte aanvragen'], Retries: ['Retries', 'Nieuwe pogingen'],
+        Limited: ['Rate limits (429)', 'Beperkingen (429)'],
+        metricHelp: ['Only this plugin, including manual tests. Image downloads are excluded. Each API request can make an initial HTTP attempt and one retry. Tests never retry. Failed requests include cancellations. Counters reset on restart.', 'Alleen deze plugin, inclusief handmatige tests en zonder afbeeldingsdownloads. Per API-aanvraag is er een eerste HTTP-poging en eventueel één nieuwe poging. Tests worden nooit herhaald. Afgebroken aanvragen tellen als mislukt. De tellers beginnen opnieuw bij een herstart.'],
+        refresh: ['Refresh counters', 'Tellers vernieuwen'],
+        languages: ['Artwork languages', 'Talen voor afbeeldingen'],
+        useLibrary: ['Follow the library', 'Bibliotheek volgen'], noFallback: ['No fallback', 'Geen terugvaltaal'],
+        primary: ['Preferred languages', 'Voorkeurstalen'], fallback: ['Fallback languages', 'Terugvaltalen'],
+        languageHelp: ['Use up to 16 codes separated by commas, e.g. en, fr or pt-BR, pt. Leave the preference blank to follow the library. An empty fallback disables fallback languages.', 'Gebruik maximaal 16 codes, gescheiden door komma’s, bijvoorbeeld en, fr of pt-BR, pt. Laat de voorkeur leeg om de bibliotheek te volgen. Laat de terugvaltalen leeg om ze uit te schakelen.'],
+        priorities: ['Selection order', 'Volgorde van de selectie'],
+        Posters: ['Posters','Posters'], Backdrops: ['Backdrops','Achtergronden'], Logos: ['Logos','Logo’s'], Thumbs: ['Thumbnails','Miniaturen'], Stills: ['Episode stills','Afleveringsbeelden'],
+        library: ['Library language (region, then base language)', 'Bibliotheektaal (regio, dan basistaal)'],
+        original: ['Original language if known', 'Oorspronkelijke taal indien bekend'],
+        neutral: ['Language-neutral', 'Taalneutraal'],
+        exclude: ['Exclude neutral', 'Taalneutraal uitsluiten'], last: ['Neutral last', 'Taalneutraal als laatste'], first: ['Neutral first', 'Taalneutraal eerst'],
+        off: ['Title matching off', 'Titelvergelijking uit'],
+        match: ['Match titles using ', 'Titels vergelijken in '],
+        firstLibrary: ['first library language, otherwise ', 'eerste bibliotheektaal, anders '],
+        tmdbDefault: ['TMDB default', 'standaardtaal van TMDB'],
+        orderHelp: ['First available match wins. Duplicate languages are skipped. Unknown original languages are skipped, or give no poster in original-only mode. Episode stills have no language.', 'Jellyfin kiest de eerste beschikbare afbeelding. Dubbele talen worden overgeslagen. In de stand voor uitsluitend de oorspronkelijke taal levert een onbekende taal geen poster op. Afleveringsbeelden hebben geen taal.'],
+        labels: ['For ranked images Jellyfin shows the library language and a sorting score. The artwork can have a different language and TMDB rating.', 'Bij gerangschikte afbeeldingen toont Jellyfin de bibliotheektaal en een sorteerscore. De werkelijke taal en TMDB-beoordeling kunnen afwijken.'],
+        advanced: ['Original language, sorting and episodes', 'Oorspronkelijke taal, sortering en afleveringen'],
+        IncludeOriginalLanguage: ['Include the original language', 'Ook de oorspronkelijke taal gebruiken'],
+        OriginalLanguageLast: ['Try the original language after the fallback languages', 'De oorspronkelijke taal na de terugvaltalen proberen'],
+        OnlyOriginalLanguageForPosters: ['Restrict posters with text to the original language', 'Posters met tekst alleen in de oorspronkelijke taal'],
+        SortByVotes: ['Sort by vote count within a language (otherwise by rating)', 'Binnen een taal sorteren op aantal stemmen (anders op beoordeling)'],
+        MatchEpisodeImagesByTitle: ['Match episodes by title', 'Afleveringen op titel vergelijken'],
+        matchHelp: ['Title matching can fetch all regular seasons and use extra memory. Leave it off unless episode numbering differs.', 'Titelvergelijking kan alle gewone seizoenen ophalen en extra geheugen gebruiken. Laat dit uit tenzij de nummering van de afleveringen verschilt.'],
+        minimum: ['Minimum number of votes', 'Minimumaantal stemmen'],
+        sizes: ['Image sizes', 'Afbeeldingsformaten'], sizeHelp: ['Width in pixels. Thumbnails use the backdrop size.', 'Breedte in pixels. Miniaturen gebruiken het formaat van de achtergronden.'],
+        full: ['Original size','Origineel formaat'],
+        save: ['Save','Opslaan'], reset: ['Restore image defaults','Standaardwaarden voor afbeeldingen herstellen'],
+        confirm: ['Restore image settings in this form? Your saved key will be kept. Changes apply only after Save.', 'De afbeeldingsinstellingen in dit formulier herstellen? Je opgeslagen sleutel blijft behouden. Wijzigingen gelden pas nadat je opslaat.'],
+        confirmRemove: ['Remove the saved key and stop lookups by this plugin?', 'De opgeslagen sleutel verwijderen en aanvragen van deze plugin stoppen?'],
+        resetDone: ['Review the defaults and save to apply. Your saved key is unchanged.', 'Controleer de standaardwaarden en sla op om ze toe te passen. Je opgeslagen sleutel blijft behouden.'],
+        saved: ['Settings saved.', 'Instellingen opgeslagen.'],
+        changed: ['Settings changed elsewhere. Reopen this page before saving.', 'De instellingen zijn elders gewijzigd. Open deze pagina opnieuw voor je opslaat.'],
+        loading: ['Loading settings…', 'Instellingen laden…'],
+        loadError: ['Could not load settings. Check your administrator access and reopen this page.', 'Instellingen laden lukt niet. Controleer je beheerdersrechten en open deze pagina opnieuw.'],
+        saveError: ['Could not save. Check your access and reload the settings.', 'Opslaan lukt niet. Controleer je toegang en laad de instellingen opnieuw.'],
+        testError: ['Could not contact Jellyfin. Check administrator access.', 'Jellyfin is niet bereikbaar. Controleer je beheerdersrechten.'],
+        invalidSettings: ['Check language codes, image sizes and the minimum vote count.', 'Controleer de taalcodes, afbeeldingsformaten en het minimumaantal stemmen.'],
+        invalidInput: ['Enter a valid v3 API key before saving.', 'Voer vóór het opslaan een geldige v3-API-sleutel in.']
+    };
+    const types = ['Posters', 'Backdrops', 'Logos', 'Thumbs'];
+    const checks = ['IncludeOriginalLanguage','OriginalLanguageLast','OnlyOriginalLanguageForPosters','SortByVotes','MatchEpisodeImagesByTitle'];
+    const sizes = {
+        PosterImageSize: ['Posters',92,154,185,342,500,780],
+        BackdropImageSize: ['Backdrops',300,780,1280],
+        LogoImageSize: ['Logos',45,92,154,185,300,500],
+        StillImageSize: ['Stills',92,185,300]
+    };
+    function localeOf(lang) { return /^nl(?:[-_]|$)/i.test(lang) ? 'nl' : 'en'; }
+    function codes(raw) {
+        const list = [...new Set(raw.split(',').map(x => x.trim().toLowerCase()).filter(Boolean))];
+        if (raw.length > 512 || list.length > 16 || list.some(x => !/^[a-z]{2,3}(-[a-z]{4})?(-([a-z]{2}|[0-9]{3}))?$/.test(x))) return null;
+        return list;
+    }
+    function order(c, type) {
+        const preferred = codes(c.PreferredLanguageOverride);
+        const fallback = codes(c.FallbackLanguage);
+        if (!preferred || !fallback) return [];
+        const list = preferred.length ? preferred : ['@library'];
+        if (c.IncludeOriginalLanguage && !c.OriginalLanguageLast) list.push('@original');
+        list.push(...fallback);
+        if (c.IncludeOriginalLanguage && c.OriginalLanguageLast) list.push('@original');
+        const result = type === 'Posters' && c.OnlyOriginalLanguageForPosters ? ['@original'] : [...new Set(list)];
+        if (c['IncludeNoLanguageFor' + type]) {
+            if (type !== 'Thumbs' && c['PreferNoLanguageFor' + type]) result.unshift('@neutral');
+            else result.push('@neutral');
+        }
+        return result;
+    }
 
-    <script type="text/javascript">
-        (function () {
-            var pluginId = "08d643db-becc-42e6-aef9-6c677036ddd5";
-
-            function syncTextlessPrefer(allowSelector, preferSelector) {
-                var allow = document.querySelector(allowSelector);
-                var prefer = document.querySelector(preferSelector);
-                allow.onchange = function () { prefer.disabled = !allow.checked; };
-                prefer.disabled = !allow.checked;
+    const page = document.querySelector('#LanguageAwareImagesConfigPage');
+    const el = id => page.querySelector('#' + id);
+    const form = el('lai');
+    const action = el('TmdbKeyAction');
+    const keyInput = el('TmdbApiKey');
+    let language, defaults, revision, busy = false;
+    const inactivePreference = {};
+    const t = id => strings[id][language === 'nl' ? 1 : 0];
+    function node(tag, value, style) {
+        const n = document.createElement(tag);
+        if (style) n.className = style;
+        if (value) n.textContent = value;
+        return n;
+    }
+    function choice(id, title, values) {
+        const select = document.createElement('select');
+        select.id = id;
+        select.classList.add('emby-select','emby-select-withcolor');
+        select.setAttribute('aria-label', title);
+        for (const [value, label] of values) select.add(new Option(label, value));
+        return select;
+    }
+    function localize() {
+        language = localeOf(document.documentElement.lang);
+        form.lang = language;
+        el('PreferredLanguageOverride').placeholder = t('useLibrary');
+        el('FallbackLanguage').placeholder = t('noFallback');
+        form.querySelectorAll('[data-t]').forEach(n => { n.textContent = t(n.dataset.t); });
+        const rows = el('laiOrders');
+        rows.replaceChildren();
+        for (const type of [...types, 'Stills']) {
+            const row = node('div', '', 'rowLAI');
+            const left = node('div', '', 'typeLAI');
+            const text = node('div', '', 'orderLAI');
+            text.id = 'order' + type;
+            left.append(node('strong', t(type)), text);
+            row.append(left);
+            if (type !== 'Stills') {
+                const opts = type === 'Thumbs' ? ['exclude','last'] : ['exclude','last','first'];
+                row.append(choice('mode' + type, t(type), opts.map(x => [x,t(x)])));
             }
-
-            document.querySelector('#LanguageAwareImagesConfigPage')
-                .addEventListener('pageshow', function () {
-                    Dashboard.showLoadingMsg();
-                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                        document.querySelector('#PreferredLanguageOverride').value = config.PreferredLanguageOverride || '';
-                        document.querySelector('#FallbackLanguage').value = config.FallbackLanguage || 'en';
-                        document.querySelector('#IncludeOriginalLanguage').checked = !!config.IncludeOriginalLanguage;
-                        document.querySelector('#OriginalLanguageLast').checked = config.OriginalLanguageLast !== false;
-                        document.querySelector('#OnlyOriginalLanguageForPosters').checked = !!config.OnlyOriginalLanguageForPosters;
-                        document.querySelector('#IncludeNoLanguageForPosters').checked = !!config.IncludeNoLanguageForPosters;
-                        document.querySelector('#IncludeNoLanguageForBackdrops').checked = config.IncludeNoLanguageForBackdrops !== false;
-                        document.querySelector('#IncludeNoLanguageForLogos').checked = config.IncludeNoLanguageForLogos !== false;
-                        document.querySelector('#IncludeNoLanguageForThumbs').checked = !!config.IncludeNoLanguageForThumbs;
-                        document.querySelector('#PreferNoLanguageForPosters').checked = !!config.PreferNoLanguageForPosters;
-                        document.querySelector('#PreferNoLanguageForBackdrops').checked = !!config.PreferNoLanguageForBackdrops;
-                        document.querySelector('#PreferNoLanguageForLogos').checked = !!config.PreferNoLanguageForLogos;
-                        syncTextlessPrefer('#IncludeNoLanguageForPosters', '#PreferNoLanguageForPosters');
-                        syncTextlessPrefer('#IncludeNoLanguageForBackdrops', '#PreferNoLanguageForBackdrops');
-                        syncTextlessPrefer('#IncludeNoLanguageForLogos', '#PreferNoLanguageForLogos');
-                        document.querySelector('#MinimumVoteCount').value = (config.MinimumVoteCount != null ? config.MinimumVoteCount : 0);
-                        document.querySelector('#SortByVotes').checked = config.SortByVotes !== false;
-                        document.querySelector('#MatchEpisodeImagesByTitle').checked = config.MatchEpisodeImagesByTitle !== false;
-                        document.querySelector('#PosterImageSize').value = config.PosterImageSize || 'original';
-                        document.querySelector('#BackdropImageSize').value = config.BackdropImageSize || 'original';
-                        document.querySelector('#LogoImageSize').value = config.LogoImageSize || 'original';
-                        document.querySelector('#StillImageSize').value = config.StillImageSize || 'original';
-                        document.querySelector('#TmdbApiKey').value = config.TmdbApiKey || '';
-                        Dashboard.hideLoadingMsg();
-                    });
-                });
-
-            document.querySelector('#LanguageAwareImagesConfigForm')
-                .addEventListener('submit', function (e) {
-                    e.preventDefault();
-                    Dashboard.showLoadingMsg();
-                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                        config.PreferredLanguageOverride = document.querySelector('#PreferredLanguageOverride').value.trim().toLowerCase();
-                        config.FallbackLanguage = document.querySelector('#FallbackLanguage').value.trim().toLowerCase();
-                        config.IncludeOriginalLanguage = document.querySelector('#IncludeOriginalLanguage').checked;
-                        config.OriginalLanguageLast = document.querySelector('#OriginalLanguageLast').checked;
-                        config.OnlyOriginalLanguageForPosters = document.querySelector('#OnlyOriginalLanguageForPosters').checked;
-                        config.IncludeNoLanguageForPosters = document.querySelector('#IncludeNoLanguageForPosters').checked;
-                        config.IncludeNoLanguageForBackdrops = document.querySelector('#IncludeNoLanguageForBackdrops').checked;
-                        config.IncludeNoLanguageForLogos = document.querySelector('#IncludeNoLanguageForLogos').checked;
-                        config.IncludeNoLanguageForThumbs = document.querySelector('#IncludeNoLanguageForThumbs').checked;
-                        config.PreferNoLanguageForPosters = document.querySelector('#PreferNoLanguageForPosters').checked;
-                        config.PreferNoLanguageForBackdrops = document.querySelector('#PreferNoLanguageForBackdrops').checked;
-                        config.PreferNoLanguageForLogos = document.querySelector('#PreferNoLanguageForLogos').checked;
-                        config.MinimumVoteCount = parseInt(document.querySelector('#MinimumVoteCount').value, 10) || 0;
-                        config.SortByVotes = document.querySelector('#SortByVotes').checked;
-                        config.MatchEpisodeImagesByTitle = document.querySelector('#MatchEpisodeImagesByTitle').checked;
-                        config.PosterImageSize = document.querySelector('#PosterImageSize').value;
-                        config.BackdropImageSize = document.querySelector('#BackdropImageSize').value;
-                        config.LogoImageSize = document.querySelector('#LogoImageSize').value;
-                        config.StillImageSize = document.querySelector('#StillImageSize').value;
-                        config.TmdbApiKey = document.querySelector('#TmdbApiKey').value.trim();
-                        ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
-                            Dashboard.processPluginConfigurationUpdateResult(result);
-                        });
-                    });
-                    return false;
-                });
-        })();
-    </script>
+            rows.append(row);
+        }
+        el('laiChecks').replaceChildren();
+        for (const id of checks) {
+            const label = node('label', '', 'checkLAI');
+            const box = node('input');
+            box.type = 'checkbox';
+            box.id = id;
+            label.append(box, node('span', t(id)));
+            el('laiChecks').append(label);
+        }
+        el('laiSizes').replaceChildren();
+        for (const [id,[type,...widths]] of Object.entries(sizes)) {
+            const label = node('label', t(type), 'fieldLAI');
+            label.append(choice(id, t(type), [['original',t('full')], ...widths.map(w => ['w'+w, w+' px'])]));
+            el('laiSizes').append(label);
+        }
+    }
+    function fill(config) {
+        el('PreferredLanguageOverride').value = config.PreferredLanguageOverride || '';
+        el('FallbackLanguage').value = config.FallbackLanguage ?? 'en';
+        el('MinimumVoteCount').value = config.MinimumVoteCount;
+        for (const id of checks) el(id).checked = config[id];
+        for (const id of Object.keys(sizes)) el(id).value = config[id];
+        for (const type of types) {
+            inactivePreference[type] = !!config['PreferNoLanguageFor'+type];
+            el('mode'+type).value = !config['IncludeNoLanguageFor'+type]
+                ? 'exclude' : inactivePreference[type] ? 'first' : 'last';
+        }
+        action.value = 'keep';
+        syncKey();
+        preview();
+    }
+    function draft() {
+        const c = {PreferredLanguageOverride:el('PreferredLanguageOverride').value,
+            FallbackLanguage:el('FallbackLanguage').value, MinimumVoteCount:el('MinimumVoteCount').valueAsNumber};
+        for (const id of checks) c[id] = el(id).checked;
+        for (const id of Object.keys(sizes)) c[id] = el(id).value;
+        for (const type of types) {
+            const mode = el('mode'+type).value;
+            c['IncludeNoLanguageFor'+type] = mode !== 'exclude';
+            if (type !== 'Thumbs') c['PreferNoLanguageFor'+type] = mode === 'exclude' ? inactivePreference[type] : mode === 'first';
+        }
+        return c;
+    }
+    function label(code) {
+        if (code.startsWith('@')) return t(code.slice(1));
+        try {
+            const value = new Intl.DisplayNames([language], {type:'language'}).of(code);
+            return value.charAt(0).toUpperCase()+value.slice(1)+(code.includes('-') ? ' ('+code+')' : '');
+        } catch { return code; }
+    }
+    function preview() {
+        const c = draft();
+        const pref = codes(c.PreferredLanguageOverride), fallback = codes(c.FallbackLanguage);
+        const valid = pref && fallback && Number.isInteger(c.MinimumVoteCount) && c.MinimumVoteCount >= 0
+            && c.MinimumVoteCount <= 2147483647 && Object.keys(sizes).every(id => c[id]);
+        el('OriginalLanguageLast').disabled = !c.IncludeOriginalLanguage;
+        el('laiValidation').textContent = valid ? '' : t('invalidSettings');
+        for (const type of types) el('order'+type).textContent = order(c,type).map(label).join(' → ');
+        el('orderStills').textContent = !c.MatchEpisodeImagesByTitle ? t('off') : !pref || !fallback ? ''
+            : t('match') + (pref.length ? label(pref[0]) : t('firstLibrary') + (fallback.length ? label(fallback[0]) : t('tmdbDefault')));
+        return !!valid;
+    }
+    function syncKey() {
+        keyInput.value = '';
+        keyInput.disabled = action.value !== 'replace';
+        el('laiKeyField').hidden = keyInput.disabled;
+    }
+    function status(s) {
+        const state = !s.Configured ? 'missing' : s.Result || 'untested';
+        el('laiConnection').textContent = t(state);
+        el('laiConnection').dataset.state = state;
+        const stats = el('laiStats');
+        stats.replaceChildren();
+        function stat(id,value) { stats.append(node('dt', t(id)), node('dd', String(value))); }
+        const date = value => value ? new Date(value).toLocaleString(language) : t('never');
+        stat('configured',t(s.Configured ? 'yes':'no'));
+        stat('lastSuccess', date(s.LastSuccess));
+        stat('lastTest', s.LastTest ? date(s.LastTest)+' · '+t(state) : t('never'));
+        for (const id of ['Requests','Attempts','Failed','Retries','Limited']) stat(id,s[id]);
+    }
+    function request(path, data) {
+        return ApiClient.ajax({type:data ? 'POST':'GET', url:ApiClient.getUrl('LanguageAwareImages/Manage'+path),
+            headers:{'X-LAI-Admin':'1'}, contentType:'application/json', dataType:'json',
+            data:data ? JSON.stringify(data) : undefined});
+    }
+    function lock(value) {
+        busy = value;
+        for (const id of ['laiSave','laiReset','laiTest','laiRefresh']) el(id).disabled = value;
+    }
+    function apply(view) {
+        defaults = view.Defaults;
+        revision = view.Revision;
+        fill(view.Settings);
+        status(view.Status);
+        el('laiAccess').open = !view.Status.Configured;
+        el('laiTestMessage').textContent = '';
+    }
+    page.addEventListener('pageshow', async function () {
+        revision = null;
+        localize();
+        el('laiBody').hidden = true;
+        el('laiMessage').textContent = '';
+        el('laiLoad').textContent = t('loading');
+        try {
+            apply(await request(''));
+            el('laiLoad').textContent = '';
+            el('laiBody').hidden = false;
+        } catch { el('laiLoad').textContent = t('loadError'); }
+    });
+    page.addEventListener('pagehide', syncKey);
+    action.onchange = syncKey;
+    form.addEventListener('input', preview);
+    form.addEventListener('change', preview);
+    el('laiRefresh').onclick = async function () {
+        if (busy) return;
+        lock(true);
+        try { status((await request('')).Status); el('laiTestMessage').textContent = ''; }
+        catch { el('laiTestMessage').textContent = t('testError'); }
+        finally { lock(false); }
+    };
+    el('laiTest').onclick = async function () {
+        if (busy) return;
+        lock(true);
+        el('laiTestMessage').textContent = t('testing');
+        try {
+            const data = await request('/Test', {});
+            status(data.Status);
+            el('laiTestMessage').textContent = data.Result === data.Status.Result ? '' : t(data.Result);
+        } catch { el('laiTestMessage').textContent = t('testError'); }
+        finally { lock(false); }
+    };
+    el('laiReset').onclick = function () {
+        if (busy || !window.confirm(t('confirm'))) return;
+        fill(defaults);
+        el('laiMessage').textContent = t('resetDone');
+    };
+    form.onsubmit = async function (event) {
+        event.preventDefault();
+        if (busy || !revision || !preview()) return;
+        const update = {Revision:revision, Settings:draft(), Action:action.value};
+        if (action.value === 'replace') {
+            if (!/^[a-zA-Z0-9]{1,128}$/.test(keyInput.value.trim())) {
+                el('laiAccess').open = true;
+                el('laiMessage').textContent = t('invalidInput');
+                keyInput.focus();
+                return;
+            }
+            update.Replacement = keyInput.value.trim();
+        } else if (action.value === 'remove' && !window.confirm(t('confirmRemove'))) return;
+        lock(true);
+        el('laiBody').inert = true;
+        try {
+            const response = await request('/Save', update);
+            if (response.Error) el('laiMessage').textContent = t(response.Error);
+            else { apply(response); el('laiMessage').textContent = t('saved'); }
+        } catch { el('laiMessage').textContent = t('saveError'); }
+        finally { el('laiBody').inert = false; lock(false); }
+    };
+})();
+</script>
 </div>
 </body>
 </html>
